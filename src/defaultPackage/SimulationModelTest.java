@@ -1136,4 +1136,293 @@ public class SimulationModelTest
             second.getAverageQueueLengths());
         assertSameSnapshot(before, model.getSnapshot());
     }
+
+
+    /**
+     * Verifies the model reports the actual strategy, even when no cars arrive.
+     */
+    @Test
+    public void testResultsIdentifyBothSignalModes()
+    {
+        for (SignalMode mode : SignalMode.values())
+        {
+            SimulationOptions options = SimulationOptions.builder()
+                .signalMode(mode).fixedNSGreenSeconds(15)
+                .fixedEWGreenSeconds(25).accidentChancePercent(0)
+                .slowdownChancePercent(0).emergencyVehiclePercent(0).build();
+
+            SimulationModel model =
+                new SimulationModel(config(60, 0, 0, 0, 0, options));
+
+            SimulationResults result = finish(model);
+
+            assertEquals(mode, result.getSignalMode());
+            assertEquals(0, result.getTotalArrived());
+            assertEquals(mode, model.getResults().getSignalMode());
+
+            assertEquals(
+                model.getSnapshot().getPhaseSwitchCount(),
+                result.getPhaseSwitchCount());
+        }
+    }
+
+
+    /**
+     * Checks every fixed phase against the mathematical schedule while traffic,
+     * emergencies and incidents are active. Snapshot t+1 describes interval t.
+     */
+    @Test
+    public void testFixedScheduleWithTrafficAndIncidents()
+    {
+        SimulationOptions options = SimulationOptions.builder()
+            .signalMode(SignalMode.FIXED).fixedNSGreenSeconds(15)
+            .fixedEWGreenSeconds(25).minGreenSeconds(5).maxGreenSeconds(10)
+            .queueSwitchThreshold(1).emergencyVehiclePercent(100)
+            .eventCheckIntervalSeconds(10).accidentChancePercent(30)
+            .slowdownChancePercent(40).randomSeed(887766L).build();
+
+        SimulationModel model =
+            new SimulationModel(config(360, 600, 900, 1200, 1800, options));
+
+        for (int t = 0; t < 360; t++)
+        {
+            model.step();
+
+            SimulationSnapshot snapshot = model.getSnapshot();
+
+            boolean ns = t % 40 < 15;
+
+            assertEquals(t + 1, snapshot.getElapsedSeconds());
+
+            assertEquals(
+                ns ? SignalPhase.NS_GREEN : SignalPhase.EW_GREEN,
+                snapshot.getSignalPhase());
+
+            assertEquals(
+                t / 40 * 40 + (ns ? 0 : 15),
+                snapshot.getPhaseStartSecond());
+
+            assertEquals(
+                2 * (t / 40) + (ns ? 0 : 1),
+                snapshot.getPhaseSwitchCount());
+
+            assertConserved(snapshot);
+        }
+
+        SimulationResults result = model.getResults();
+
+        assertEquals(SignalMode.FIXED, result.getSignalMode());
+        assertEquals(17, result.getPhaseSwitchCount());
+        assertEquals(450, result.getTotalArrived());
+        assertEquals(450, result.getTotalEmergencyArrived());
+
+        assertEquals(
+            result.getTotalCompleted(),
+            result.getTotalEmergencyCompleted());
+
+        assertTrue(result.getTotalAccidents() > 0);
+        assertTrue(result.getTotalSlowdowns() > 0);
+    }
+
+
+    /**
+     * Verifies exact fixed-mode throughput and queue waiting time in an
+     * east-only scenario. Emergency classification must not shorten red.
+     */
+    @Test
+    public void testFixedModeExactThroughputAndEmergencyWait()
+    {
+        SimulationOptions options = SimulationOptions.builder()
+            .signalMode(SignalMode.FIXED).fixedNSGreenSeconds(30)
+            .fixedEWGreenSeconds(30).emergencyVehiclePercent(100)
+            .accidentChancePercent(0).slowdownChancePercent(0).build();
+
+        SimulationModel model =
+            new SimulationModel(config(60, 0, 0, 1800, 0, options));
+
+        advanceTo(model, 30);
+
+        SimulationSnapshot red = model.getSnapshot();
+
+        assertEquals(SignalPhase.NS_GREEN, red.getSignalPhase());
+        assertEquals(15, red.getQueueLength(Direction.EAST));
+        assertEquals(15, red.getEmergencyQueueLength(Direction.EAST));
+        assertEquals(0, red.getTotalCompleted());
+        assertEquals(0, red.getCrossingCount());
+
+        model.step();
+
+        assertEquals(
+            SignalPhase.EW_GREEN,
+            model.getSnapshot().getSignalPhase());
+
+        assertEquals(30, model.getSnapshot().getPhaseStartSecond());
+        assertEquals(1, model.getSnapshot().getCrossingCount());
+
+        SimulationResults result = finish(model);
+
+        assertEquals(30, result.getTotalArrived());
+        assertEquals(15, result.getTotalCompleted());
+        assertEquals(15, result.getWaitingCount());
+        assertEquals(0, result.getCrossingCount());
+        assertEquals(1, result.getPhaseSwitchCount());
+
+        assertEquals(29.0, result.getAverageWaitingTimeSeconds(), 0.0);
+
+        assertEquals(29.0, result.getAverageEmergencyWaitingTimeSeconds(), 0.0);
+
+        assertEquals(15, result.getTotalEmergencyCompleted());
+        assertEquals(15, result.getEmergencyUnfinishedCount());
+    }
+
+
+    /**
+     * Confirms the two strategies can be compared with identical exogenous
+     * arrivals, emergency classifications and incident schedules.
+     */
+    @Test
+    public void testFixedAdaptiveComparisonUsesSameRandomInputs()
+    {
+        SimulationOptions.Builder builder =
+            SimulationOptions.builder().fixedNSGreenSeconds(30)
+                .fixedEWGreenSeconds(45).minGreenSeconds(5).maxGreenSeconds(20)
+                .queueSwitchThreshold(1).emergencyVehiclePercent(40)
+                .eventCheckIntervalSeconds(10).accidentChancePercent(25)
+                .slowdownChancePercent(35).accidentDurationSeconds(17)
+                .slowdownDurationSeconds(19).randomSeed(9234567L);
+
+        SimulationModel fixed = new SimulationModel(
+            config(
+                180,
+                600,
+                900,
+                1200,
+                1800,
+                builder.signalMode(SignalMode.FIXED).build()));
+
+        SimulationModel adaptive = new SimulationModel(
+            config(
+                180,
+                600,
+                900,
+                1200,
+                1800,
+                builder.signalMode(SignalMode.ADAPTIVE).build()));
+
+        boolean phasesDiffer = false;
+
+        for (int t = 0; t < 180; t++)
+        {
+            fixed.step();
+            adaptive.step();
+
+            SimulationSnapshot a = fixed.getSnapshot();
+            SimulationSnapshot b = adaptive.getSnapshot();
+
+            assertConserved(a);
+            assertConserved(b);
+
+            assertEquals(a.getTotalArrived(), b.getTotalArrived());
+
+            for (Direction direction : Direction.values())
+            {
+                assertEquals(
+                    a.getActiveIncidentType(direction),
+                    b.getActiveIncidentType(direction));
+
+                assertEquals(
+                    a.getRemainingIncidentSeconds(direction),
+                    b.getRemainingIncidentSeconds(direction));
+            }
+
+            phasesDiffer |= a.getSignalPhase() != b.getSignalPhase();
+        }
+
+        SimulationResults a = fixed.getResults();
+        SimulationResults b = adaptive.getResults();
+
+        assertTrue(phasesDiffer);
+
+        assertEquals(SignalMode.FIXED, a.getSignalMode());
+        assertEquals(SignalMode.ADAPTIVE, b.getSignalMode());
+
+        assertEquals(225, a.getTotalArrived());
+
+        assertEquals(a.getTotalArrived(), b.getTotalArrived());
+
+        assertEquals(
+            a.getTotalEmergencyArrived(),
+            b.getTotalEmergencyArrived());
+
+        assertEquals(a.getTotalAccidents(), b.getTotalAccidents());
+
+        assertEquals(a.getTotalSlowdowns(), b.getTotalSlowdowns());
+    }
+
+
+    /**
+     * Verifies identical fixed configurations reproduce every snapshot and
+     * final metric, including emergency and incident outcomes.
+     */
+    @Test
+    public void testFixedModeSeededReplay()
+    {
+        SimulationOptions options = SimulationOptions.builder()
+            .signalMode(SignalMode.FIXED).fixedNSGreenSeconds(15)
+            .fixedEWGreenSeconds(25).emergencyVehiclePercent(40)
+            .eventCheckIntervalSeconds(10).accidentChancePercent(25)
+            .slowdownChancePercent(35).randomSeed(9234567L).build();
+
+        SimulationConfig settings = config(180, 600, 900, 1200, 1800, options);
+
+        SimulationModel first = new SimulationModel(settings);
+        SimulationModel second = new SimulationModel(settings);
+
+        assertSameSnapshot(first.getSnapshot(), second.getSnapshot());
+
+        for (int t = 0; t < 180; t++)
+        {
+            first.step();
+            second.step();
+
+            assertSameSnapshot(first.getSnapshot(), second.getSnapshot());
+        }
+
+        SimulationResults a = first.getResults();
+        SimulationResults b = second.getResults();
+
+        assertEquals(SignalMode.FIXED, a.getSignalMode());
+        assertEquals(a.getSignalMode(), b.getSignalMode());
+
+        assertEquals(a.getTotalArrived(), b.getTotalArrived());
+        assertEquals(a.getTotalCompleted(), b.getTotalCompleted());
+        assertEquals(a.getCrossingCount(), b.getCrossingCount());
+
+        assertEquals(
+            a.getTotalEmergencyArrived(),
+            b.getTotalEmergencyArrived());
+
+        assertEquals(
+            a.getTotalEmergencyCompleted(),
+            b.getTotalEmergencyCompleted());
+
+        assertEquals(
+            a.getAverageWaitingTimeSeconds(),
+            b.getAverageWaitingTimeSeconds());
+
+        assertEquals(
+            a.getAverageEmergencyWaitingTimeSeconds(),
+            b.getAverageEmergencyWaitingTimeSeconds());
+
+        assertEquals(a.getTotalAccidents(), b.getTotalAccidents());
+        assertEquals(a.getTotalSlowdowns(), b.getTotalSlowdowns());
+
+        assertEquals(a.getPhaseSwitchCount(), b.getPhaseSwitchCount());
+
+        assertEquals(a.getFinalQueueLengths(), b.getFinalQueueLengths());
+
+        assertEquals(a.getAverageQueueLengths(), b.getAverageQueueLengths());
+
+        assertEquals(a.getMaximumQueueLengths(), b.getMaximumQueueLengths());
+    }
 }

@@ -1,4 +1,3 @@
-
 package defaultPackage;
 
 import java.util.ArrayList;
@@ -9,13 +8,13 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Coordinates one V2 four-way intersection simulation without any view or
+ * Coordinates one four-way intersection simulation without any view or
  * controller dependencies. Each call to step() processes exactly one simulated
- * second: incidents, arrivals, adaptive signal selection, lane departures,
- * crossing movement, completions, and queue statistics, in that order. All
- * random sources are derived from one configured seed. Each lane receives
- * separate turning and emergency streams, and incidents use a further stream.
- * The same configuration and seed reproduce the same simulation behavior.
+ * second: incidents, arrivals, signal selection, lane departures, crossing
+ * movement, completions, and queue statistics, in that order. All random
+ * sources are derived from one configured seed. Each lane receives separate
+ * turning and emergency streams, and incidents use a further stream. The same
+ * configuration and seed reproduce the same simulation behavior.
  */
 public final class SimulationModel
 {
@@ -37,11 +36,12 @@ public final class SimulationModel
     private long nextVehicleId;
 
     /**
-     * Creates an empty model with four FIFO lanes, an adaptive signal, and a
-     * seeded event manager. The simulation does not advance until step() runs.
+     * Creates an empty model with four FIFO lanes, a fixed or adaptive signal,
+     * and a seeded event manager. The simulation does not advance until step()
+     * runs.
      *
      * @param config
-     *            immutable, validated V2 simulation settings
+     *            immutable, validated simulation settings
      * @throws IllegalArgumentException
      *             if config is null
      */
@@ -85,8 +85,8 @@ public final class SimulationModel
     /**
      * Processes the interval [elapsedSeconds, elapsedSeconds + 1). Newly
      * released cars move immediately in the same interval. Incidents starting
-     * at t affect that interval; incidents ending at t do not. The adaptive
-     * signal uses queues after this second's arrivals and after incident
+     * at t affect that interval; incidents ending at t do not. In adaptive mode
+     * the signal uses queues after this second's arrivals and after incident
      * changes, but before departures. Each direction can release at most one
      * car per second, subject to headway and signal/incident rules.
      *
@@ -147,8 +147,8 @@ public final class SimulationModel
      * Aggregates demand and emergency requests from lanes without active
      * accidents, then selects the phase for the current interval. An emergency
      * anywhere in a serviceable FIFO queue can request green, but it cannot
-     * jump ahead of other queued vehicles. The TrafficSignal enforces minimum
-     * and maximum green durations.
+     * jump ahead of other queued vehicles. TrafficSignal uses this demand only
+     * in adaptive mode; fixed mode follows the configured NS/EW durations.
      *
      * @param currentSecond
      *            simulated interval currently being processed
@@ -296,7 +296,8 @@ public final class SimulationModel
      * are not silently discarded or treated as completed.
      *
      * @return completed simulation results with overall and emergency metrics,
-     *             incident counts, adaptive switch count, and queue statistics
+     *             incident counts, signal mode, switch count, and queue
+     *             statistics
      * @throws IllegalStateException
      *             if simulation steps remain
      */
@@ -334,7 +335,8 @@ public final class SimulationModel
             statistics.getAverageEmergencyWaitingTimeSeconds(),
             statistics.getTotalAccidents(),
             statistics.getTotalSlowdowns(),
-            signal.getPhaseSwitchCount());
+            signal.getPhaseSwitchCount(),
+            config.getOptions().getSignalMode());
     }
 
 
