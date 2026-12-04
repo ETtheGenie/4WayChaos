@@ -248,7 +248,7 @@ This table covers **each production class and test file in the V_Final class inv
 | `Vehicle.java` | Xinchen | Extended type, crossing progress, movement, and state transitions | Unchanged from D4. |
 | `VehicleTest.java` | Xinchen | Added vehicle-type, lifecycle, boundary, and invalid-input tests | Unchanged from D4. |
 | `SimulationOptions.java` | Ethan | Added immutable V2 options/builder, bounds, probabilities, durations, and seed | Ethan: Added mode and fixed green durations to immutable options/builder. |
-| `SimulationOptionsTest.java` | Ethan | Verified options defaults, builder validation, and dependent bounds | Ethan: Added seven mode, duration, validation and immutability tests. |
+| `SimulationOptionsTest.java` | Ethan | Verified options defaults, builder validation, and dependent bounds | Timothy: Added seven mode, duration, validation and immutability tests. |
 | `SimulationConfig.java` | Timothy | Replaced fixed-signal config with validated rates, turns, duration, and V2 options | Unchanged from D4. |
 | `SimulationConfigTest.java` | Timothy | Verified complete configurations, null/invalid values, and defensive copies | Unchanged from D4. |
 | `Lane.java` | Makayla | Integrated FIFO arrivals, random turns/emergency classification, headways, and release tracking | Unchanged from D4. |
@@ -257,22 +257,22 @@ This table covers **each production class and test file in the V_Final class inv
 | `TrafficEventTest.java` | Ethan | Verified event classification, time boundaries, invalid input, and immutability | Unchanged from D4. |
 | `TrafficEventManager.java` | Xinchen | Added seeded, per-approach event scheduling, active-state and expiration tracking | Unchanged from D4. |
 | `TrafficEventManagerTest.java` | Makayla | Tested event odds, scheduled starts, exact expiry, overlap prevention, and reproducibility | Unchanged from D4. |
-| `TrafficSignal.java` | Ethan | Replaced fixed-time cycle with adaptive queues, min/max green, emergency requests, and counters | Ethan: Added fixed-phase switching; preserved adaptive logic and public API. |
-| `TrafficSignalTest.java` | Timothy | Tested queue thresholds, minimum/maximum, emergencies, bad input, and long-run timing | Ethan: Added six fixed-mode tests including exact mathematical timing. |
+| `TrafficSignal.java` | Ethan | Replaced fixed-time cycle with adaptive queues, min/max green, emergency requests, and counters | Timothy: Added fixed-phase switching; preserved adaptive logic and public API. |
+| `TrafficSignalTest.java` | Timothy | Tested queue thresholds, minimum/maximum, emergencies, bad input, and long-run timing | Makayla: Added six fixed-mode tests including exact mathematical timing. |
 | `StatisticsAccumulator.java` | Ethan | Added emergency arrivals/completions/wait times and incident-start counts | Unchanged from D4. |
 | `StatisticsAccumulatorTest.java` | Ethan | Tested total/emergency accounting, averages, incidents, queues, and invalid input | Unchanged from D4. |
 | `SimulationSnapshot.java` | Ethan | Expanded immutable step-boundary status with emergencies, incidents, signal timing | Unchanged from D4. |
 | `SimulationSnapshotTest.java` | Timothy | Tested conservation, event countdowns, queue subsets, validation, and immutability | Unchanged from D4. |
-| `SimulationResults.java` | Makayla | Expanded final immutable report with emergency/event/phase metrics | Ethan: Added immutable strategy field, constructor overload and getter. |
+| `SimulationResults.java` | Makayla | Expanded final immutable report with emergency/event/phase metrics | Makayla: Added immutable strategy field, constructor overload and getter. |
 | `SimulationResultsTest.java` | Makayla | Tested report consistency, queue limits, emergency subsets, and invalid values | Ethan: Added six strategy storage and validation tests. |
-| `SimulationModel.java` | Timothy | Integrated all V2 subsystems in one deterministic second-by-second engine | Ethan: Passed actual strategy into final results; retained step logic. |
+| `SimulationModel.java` | Timothy | Integrated all V2 subsystems in one deterministic second-by-second engine | Makayla: Passed actual strategy into final results; retained step logic. |
 | `SimulationModelTest.java` | Xinchen | Tested end-to-end traffic lifecycle, incident effects, seed replay, and max-load conservation | Ethan: Added five integration tests covering both strategies, timing, conservation and replay. |
-| `SimulationController.java` | Xinchen | Added V2 prompts, safe parsing/commit, rerun comparison, progress triggers, and running guard | Ethan: Added mode selection and conditional fixed/adaptive timing prompts. |
-| `SimulationControllerTest.java` | Ethan | Tested all inputs, menu paths, error recovery, reruns, callbacks, and concurrency guard | Ethan: Updated input fixtures and added seven configuration and comparison tests. |
+| `SimulationController.java` | Xinchen | Added V2 prompts, safe parsing/commit, rerun comparison, progress triggers, and running guard | Makayla: Added mode selection and conditional fixed/adaptive timing prompts. |
+| `SimulationControllerTest.java` | Ethan | Tested all inputs, menu paths, error recovery, reruns, callbacks, and concurrency guard | Xinchen: Updated input fixtures and added seven configuration and comparison tests. |
 | `TerminalView.java` | Makayla | Added formatted V2 progress, emergency/incident tables, results, and comparisons | Ethan: Displayed strategy labels in results and comparisons. |
-| `TerminalViewTest.java` | Timothy | Verified output, null cases, incident/queue tables, comparisons, and locale formatting | Ethan: Added three mode-display tests. |
+| `TerminalViewTest.java` | Timothy | Verified output, null cases, incident/queue tables, comparisons, and locale formatting | Xinchen: Added three mode-display tests. |
 | `SimulationModelDriver.java` | Timothy | Updated standalone model demonstration, seeded scenario, and conservation checks | Ethan: Added automatic fixed/adaptive runs and controlled comparison. |
-| `SimulationModelDriverTest.java` | Ethan | Tested standalone execution, exact output, seeded reproducibility, and conservation | Ethan: Added five dual-strategy demonstration tests. |
+| `SimulationModelDriverTest.java` | Ethan | Tested standalone execution, exact output, seeded reproducibility, and conservation | Xinchen: Added five dual-strategy demonstration tests. |
 | `Main.java` | D3 retained | Existing interactive application entry point unchanged | Unchanged from D4. |
 
 
