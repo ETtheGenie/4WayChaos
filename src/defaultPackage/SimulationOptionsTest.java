@@ -1,16 +1,14 @@
-
 package defaultPackage;
 
 import static org.junit.Assert.*;
 import org.junit.Test;
 
 /**
- * JUnit 4 tests for SimulationOptions defaults, custom settings, all validation
- * boundaries, and immutable builder results.
+ * JUnit 4 tests for SimulationOptions defaults, custom settings, signal
+ * strategies, validation boundaries, and immutable builder results.
  */
 public class SimulationOptionsTest
 {
-
     /**
      * Verifies that an operation rejects an invalid configuration.
      *
@@ -32,13 +30,16 @@ public class SimulationOptionsTest
 
 
     /**
-     * Verifies every documented V2 default value.
+     * Verifies every documented default value.
      */
     @Test
     public void testDefaults()
     {
         SimulationOptions options = SimulationOptions.builder().build();
 
+        assertEquals(SignalMode.ADAPTIVE, options.getSignalMode());
+        assertEquals(30, options.getFixedNSGreenSeconds());
+        assertEquals(30, options.getFixedEWGreenSeconds());
         assertEquals(10, options.getMinGreenSeconds());
         assertEquals(60, options.getMaxGreenSeconds());
         assertEquals(3, options.getQueueSwitchThreshold());
@@ -55,7 +56,7 @@ public class SimulationOptionsTest
 
 
     /**
-     * Verifies that all builder setters store valid custom values.
+     * Verifies that existing builder setters store valid custom values.
      */
     @Test
     public void testCustomConfiguration()
@@ -84,7 +85,7 @@ public class SimulationOptionsTest
 
 
     /**
-     * Tests inclusive green boundaries and rejection outside them.
+     * Tests inclusive adaptive green boundaries and invalid values.
      */
     @Test
     public void testGreenDurationBoundaries()
@@ -256,7 +257,7 @@ public class SimulationOptionsTest
 
 
     /**
-     * Tests minimum, maximum and invalid accident durations.
+     * Tests minimum, maximum, and invalid accident durations.
      */
     @Test
     public void testAccidentDurationBoundaries()
@@ -281,7 +282,7 @@ public class SimulationOptionsTest
 
 
     /**
-     * Tests minimum, maximum and invalid slowdown durations.
+     * Tests minimum, maximum, and invalid slowdown durations.
      */
     @Test
     public void testSlowdownDurationBoundaries()
@@ -374,15 +375,17 @@ public class SimulationOptionsTest
 
 
     /**
-     * Tests that editing a builder does not mutate an existing options object.
+     * Tests that editing a builder does not mutate existing options.
      */
     @Test
     public void testBuilderReuseDoesNotMutateBuiltOptions()
     {
         SimulationOptions.Builder builder = SimulationOptions.builder();
+
         SimulationOptions first = builder.build();
 
         builder.minGreenSeconds(20).randomSeed(42L);
+
         SimulationOptions second = builder.build();
 
         assertEquals(10, first.getMinGreenSeconds());
@@ -412,8 +415,7 @@ public class SimulationOptionsTest
 
 
     /**
-     * Tests that disabling both incident types with zero probabilities is
-     * valid.
+     * Tests that incidents and emergency arrivals can be disabled.
      */
     @Test
     public void testZeroIncidentsAllowed()
@@ -425,5 +427,149 @@ public class SimulationOptionsTest
         assertEquals(0, options.getAccidentChancePercent());
         assertEquals(0, options.getSlowdownChancePercent());
         assertEquals(0, options.getEmergencyVehiclePercent());
+    }
+
+
+    /**
+     * Verifies fixed mode and unequal green durations.
+     */
+    @Test
+    public void testFixedMode()
+    {
+        SimulationOptions options =
+            SimulationOptions.builder().signalMode(SignalMode.FIXED)
+                .fixedNSGreenSeconds(25).fixedEWGreenSeconds(45).build();
+
+        assertEquals(SignalMode.FIXED, options.getSignalMode());
+        assertEquals(25, options.getFixedNSGreenSeconds());
+        assertEquals(45, options.getFixedEWGreenSeconds());
+
+        assertEquals(10, options.getMinGreenSeconds());
+        assertEquals(60, options.getMaxGreenSeconds());
+    }
+
+
+    /**
+     * Verifies explicit adaptive mode and independent fixed settings.
+     */
+    @Test
+    public void testAdaptiveMode()
+    {
+        SimulationOptions options =
+            SimulationOptions.builder().signalMode(SignalMode.ADAPTIVE)
+                .fixedNSGreenSeconds(5).fixedEWGreenSeconds(120)
+                .minGreenSeconds(15).maxGreenSeconds(20).build();
+
+        assertEquals(SignalMode.ADAPTIVE, options.getSignalMode());
+        assertEquals(5, options.getFixedNSGreenSeconds());
+        assertEquals(120, options.getFixedEWGreenSeconds());
+        assertEquals(15, options.getMinGreenSeconds());
+        assertEquals(20, options.getMaxGreenSeconds());
+    }
+
+
+    /**
+     * Rejects null strategies when the builder is built.
+     */
+    @Test
+    public void testNullSignalMode()
+    {
+        assertInvalid(
+            () -> SimulationOptions.builder().signalMode(null).build());
+    }
+
+
+    /**
+     * Checks inclusive fixed duration limits for each axis and mode.
+     */
+    @Test
+    public void testFixedGreenBoundaries()
+    {
+        for (SignalMode mode : SignalMode.values())
+        {
+            SimulationOptions low = SimulationOptions.builder().signalMode(mode)
+                .fixedNSGreenSeconds(5).fixedEWGreenSeconds(5).build();
+
+            SimulationOptions high =
+                SimulationOptions.builder().signalMode(mode)
+                    .fixedNSGreenSeconds(120).fixedEWGreenSeconds(120).build();
+
+            assertEquals(5, low.getFixedNSGreenSeconds());
+            assertEquals(5, low.getFixedEWGreenSeconds());
+            assertEquals(120, high.getFixedNSGreenSeconds());
+            assertEquals(120, high.getFixedEWGreenSeconds());
+
+            for (int invalid : new int[] { -1, 0, 4, 121 })
+            {
+                assertInvalid(
+                    () -> SimulationOptions.builder().signalMode(mode)
+                        .fixedNSGreenSeconds(invalid).build());
+
+                assertInvalid(
+                    () -> SimulationOptions.builder().signalMode(mode)
+                        .fixedEWGreenSeconds(invalid).build());
+            }
+        }
+    }
+
+
+    /**
+     * Ensures inactive adaptive settings still satisfy their invariants.
+     */
+    @Test
+    public void testFixedModeValidatesAdaptiveSettings()
+    {
+        assertInvalid(
+            () -> SimulationOptions.builder().signalMode(SignalMode.FIXED)
+                .minGreenSeconds(61).maxGreenSeconds(60).build());
+
+        assertInvalid(
+            () -> SimulationOptions.builder().signalMode(SignalMode.FIXED)
+                .queueSwitchThreshold(0).build());
+    }
+
+
+    /**
+     * Ensures builder reuse cannot mutate previously built signal settings.
+     */
+    @Test
+    public void testSignalSettingsImmutable()
+    {
+        SimulationOptions.Builder builder = SimulationOptions.builder();
+
+        SimulationOptions first = builder.build();
+
+        SimulationOptions second = builder.signalMode(SignalMode.FIXED)
+            .fixedNSGreenSeconds(15).fixedEWGreenSeconds(70).build();
+
+        assertEquals(SignalMode.ADAPTIVE, first.getSignalMode());
+        assertEquals(30, first.getFixedNSGreenSeconds());
+        assertEquals(30, first.getFixedEWGreenSeconds());
+
+        assertEquals(SignalMode.FIXED, second.getSignalMode());
+        assertEquals(15, second.getFixedNSGreenSeconds());
+        assertEquals(70, second.getFixedEWGreenSeconds());
+    }
+
+
+    /**
+     * Checks recovery after invalid signal settings are corrected.
+     */
+    @Test
+    public void testRecoverFromInvalidSignalSettings()
+    {
+        SimulationOptions.Builder builder =
+            SimulationOptions.builder().signalMode(null).fixedNSGreenSeconds(0);
+
+        assertInvalid(() -> builder.build());
+
+        builder.signalMode(SignalMode.FIXED);
+
+        assertInvalid(() -> builder.build());
+
+        SimulationOptions options = builder.fixedNSGreenSeconds(30).build();
+
+        assertEquals(SignalMode.FIXED, options.getSignalMode());
+        assertEquals(30, options.getFixedNSGreenSeconds());
     }
 }

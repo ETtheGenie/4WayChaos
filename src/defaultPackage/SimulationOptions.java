@@ -1,14 +1,12 @@
-
 package defaultPackage;
 
 /**
- * Immutable options controlling adaptive signals, emergency vehicles, random
- * traffic incidents, and reproducible random behavior in V2. Use
+ * Immutable options controlling fixed or adaptive signals, emergency vehicles,
+ * random traffic incidents, and reproducible random behavior. Use
  * {@link #builder()} to create an instance.
  */
 public final class SimulationOptions
 {
-
     public static final int MIN_GREEN_SECONDS = 5;
     public static final int MAX_GREEN_SECONDS = 120;
     public static final int MIN_QUEUE_SWITCH_THRESHOLD = 1;
@@ -22,6 +20,9 @@ public final class SimulationOptions
     public static final int MIN_SLOWDOWN_HEADWAY_SECONDS = 2;
     public static final int MAX_SLOWDOWN_HEADWAY_SECONDS = 20;
 
+    private final SignalMode signalMode;
+    private final int fixedNSGreenSeconds;
+    private final int fixedEWGreenSeconds;
     private final int minGreenSeconds;
     private final int maxGreenSeconds;
     private final int queueSwitchThreshold;
@@ -45,6 +46,21 @@ public final class SimulationOptions
      */
     private SimulationOptions(Builder builder)
     {
+        if (builder.signalMode == null)
+        {
+            throw new IllegalArgumentException("Signal mode cannot be null.");
+        }
+
+        requireRange(
+            "Fixed NS green",
+            builder.fixedNSGreenSeconds,
+            MIN_GREEN_SECONDS,
+            MAX_GREEN_SECONDS);
+        requireRange(
+            "Fixed EW green",
+            builder.fixedEWGreenSeconds,
+            MIN_GREEN_SECONDS,
+            MAX_GREEN_SECONDS);
         requireRange(
             "Minimum green",
             builder.minGreenSeconds,
@@ -116,6 +132,9 @@ public final class SimulationOptions
             MIN_SLOWDOWN_HEADWAY_SECONDS,
             MAX_SLOWDOWN_HEADWAY_SECONDS);
 
+        signalMode = builder.signalMode;
+        fixedNSGreenSeconds = builder.fixedNSGreenSeconds;
+        fixedEWGreenSeconds = builder.fixedEWGreenSeconds;
         minGreenSeconds = builder.minGreenSeconds;
         maxGreenSeconds = builder.maxGreenSeconds;
         queueSwitchThreshold = builder.queueSwitchThreshold;
@@ -149,7 +168,6 @@ public final class SimulationOptions
         void
         requireRange(String name, int value, int minimum, int maximum)
     {
-
         if (value < minimum || value > maximum)
         {
             throw new IllegalArgumentException(
@@ -159,7 +177,7 @@ public final class SimulationOptions
 
 
     /**
-     * Starts a builder initialized with V2 default settings.
+     * Starts a builder initialized with default settings.
      *
      * @return new mutable builder
      */
@@ -170,7 +188,34 @@ public final class SimulationOptions
 
 
     /**
-     * @return minimum green duration in seconds
+     * @return selected signal control strategy
+     */
+    public SignalMode getSignalMode()
+    {
+        return signalMode;
+    }
+
+
+    /**
+     * @return fixed north/south green duration in seconds
+     */
+    public int getFixedNSGreenSeconds()
+    {
+        return fixedNSGreenSeconds;
+    }
+
+
+    /**
+     * @return fixed east/west green duration in seconds
+     */
+    public int getFixedEWGreenSeconds()
+    {
+        return fixedEWGreenSeconds;
+    }
+
+
+    /**
+     * @return minimum adaptive green duration in seconds
      */
     public int getMinGreenSeconds()
     {
@@ -179,7 +224,7 @@ public final class SimulationOptions
 
 
     /**
-     * @return maximum green duration in seconds
+     * @return maximum adaptive green duration in seconds
      */
     public int getMaxGreenSeconds()
     {
@@ -197,7 +242,7 @@ public final class SimulationOptions
 
 
     /**
-     * @return percentage probability that an arriving vehicle is emergency
+     * @return probability that an arriving vehicle is emergency, in percent
      */
     public int getEmergencyVehiclePercent()
     {
@@ -282,7 +327,9 @@ public final class SimulationOptions
      */
     public static final class Builder
     {
-
+        private SignalMode signalMode = SignalMode.ADAPTIVE;
+        private int fixedNSGreenSeconds = 30;
+        private int fixedEWGreenSeconds = 30;
         private int minGreenSeconds = 10;
         private int maxGreenSeconds = 60;
         private int queueSwitchThreshold = 3;
@@ -297,7 +344,7 @@ public final class SimulationOptions
         private long randomSeed = 1L;
 
         /**
-         * Creates a builder with the documented V2 defaults.
+         * Creates a builder with the documented default settings.
          */
         private Builder()
         {
@@ -305,7 +352,49 @@ public final class SimulationOptions
 
 
         /**
-         * Sets the shortest allowed green interval.
+         * Selects the signal control strategy.
+         *
+         * @param mode
+         *            selected strategy
+         * @return this builder
+         */
+        public Builder signalMode(SignalMode mode)
+        {
+            signalMode = mode;
+            return this;
+        }
+
+
+        /**
+         * Sets the fixed north/south green duration.
+         *
+         * @param seconds
+         *            duration in seconds
+         * @return this builder
+         */
+        public Builder fixedNSGreenSeconds(int seconds)
+        {
+            fixedNSGreenSeconds = seconds;
+            return this;
+        }
+
+
+        /**
+         * Sets the fixed east/west green duration.
+         *
+         * @param seconds
+         *            duration in seconds
+         * @return this builder
+         */
+        public Builder fixedEWGreenSeconds(int seconds)
+        {
+            fixedEWGreenSeconds = seconds;
+            return this;
+        }
+
+
+        /**
+         * Sets the shortest allowed adaptive green interval.
          *
          * @param seconds
          *            minimum duration in seconds
@@ -319,7 +408,7 @@ public final class SimulationOptions
 
 
         /**
-         * Sets the longest allowed green interval.
+         * Sets the longest allowed adaptive green interval.
          *
          * @param seconds
          *            maximum duration in seconds
