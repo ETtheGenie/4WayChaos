@@ -1,11 +1,10 @@
-
 package defaultPackage;
 
 import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Coordinates the V2 4WayChaos terminal application. Collects and validates
+ * Coordinates the 4WayChaos terminal application. Collects and validates
  * configuration input through TerminalView, constructs SimulationModel runs,
  * and sends immutable snapshots and results to the view. Traffic rules remain
  * entirely inside the model layer.
@@ -107,10 +106,10 @@ public class SimulationController
 
 
     /**
-     * Interactively reads every V2 configuration field. Each numeric prompt
-     * repeats until valid or EOF. The existing configuration remains intact
-     * unless all fields have been entered successfully. Adaptive signals and
-     * random turning are the only supported traffic modes.
+     * Interactively reads configuration for the selected signal mode. Each
+     * prompt repeats until valid or EOF. The existing configuration remains
+     * intact unless all fields have been entered successfully. Only timing
+     * parameters for the selected signal strategy are requested.
      */
     public void configureSimulation()
     {
@@ -165,29 +164,68 @@ public class SimulationController
             return;
         }
 
-        Integer minGreen = readInteger(
-            "Minimum adaptive green (seconds)",
-            SimulationOptions.MIN_GREEN_SECONDS,
-            SimulationOptions.MAX_GREEN_SECONDS);
-        if (minGreen == null)
+        Integer mode =
+            readInteger("Traffic signal mode (1 = Fixed, 2 = Adaptive)", 1, 2);
+        if (mode == null)
         {
             return;
         }
 
-        Integer maxGreen = readInteger(
-            "Maximum adaptive green (seconds)",
-            minGreen,
-            SimulationOptions.MAX_GREEN_SECONDS);
-        if (maxGreen == null)
+        SimulationOptions.Builder builder = SimulationOptions.builder();
+        if (mode == 1)
         {
-            return;
-        }
+            Integer nsGreen = readInteger(
+                "Fixed NS green (seconds)",
+                SimulationOptions.MIN_GREEN_SECONDS,
+                SimulationOptions.MAX_GREEN_SECONDS);
+            if (nsGreen == null)
+            {
+                return;
+            }
 
-        Integer threshold =
-            readInteger("Queue-switch threshold (vehicles)", 1, 50);
-        if (threshold == null)
+            Integer ewGreen = readInteger(
+                "Fixed EW green (seconds)",
+                SimulationOptions.MIN_GREEN_SECONDS,
+                SimulationOptions.MAX_GREEN_SECONDS);
+            if (ewGreen == null)
+            {
+                return;
+            }
+
+            builder.signalMode(SignalMode.FIXED).fixedNSGreenSeconds(nsGreen)
+                .fixedEWGreenSeconds(ewGreen);
+        }
+        else
         {
-            return;
+            Integer minGreen = readInteger(
+                "Minimum adaptive green (seconds)",
+                SimulationOptions.MIN_GREEN_SECONDS,
+                SimulationOptions.MAX_GREEN_SECONDS);
+            if (minGreen == null)
+            {
+                return;
+            }
+
+            Integer maxGreen = readInteger(
+                "Maximum adaptive green (seconds)",
+                minGreen,
+                SimulationOptions.MAX_GREEN_SECONDS);
+            if (maxGreen == null)
+            {
+                return;
+            }
+
+            Integer threshold = readInteger(
+                "Queue-switch threshold (vehicles)",
+                SimulationOptions.MIN_QUEUE_SWITCH_THRESHOLD,
+                SimulationOptions.MAX_QUEUE_SWITCH_THRESHOLD);
+            if (threshold == null)
+            {
+                return;
+            }
+
+            builder.signalMode(SignalMode.ADAPTIVE).minGreenSeconds(minGreen)
+                .maxGreenSeconds(maxGreen).queueSwitchThreshold(threshold);
         }
 
         Integer emergency =
@@ -259,9 +297,7 @@ public class SimulationController
         }
 
         // Construct and commit only after ALL inputs have been validated.
-        SimulationOptions options = SimulationOptions.builder()
-            .minGreenSeconds(minGreen).maxGreenSeconds(maxGreen)
-            .queueSwitchThreshold(threshold).emergencyVehiclePercent(emergency)
+        SimulationOptions options = builder.emergencyVehiclePercent(emergency)
             .eventCheckIntervalSeconds(interval).accidentChancePercent(accident)
             .slowdownChancePercent(slowdown)
             .accidentDurationSeconds(accidentDuration)

@@ -16,9 +16,9 @@ import java.util.Scanner;
 import org.junit.Test;
 
 /**
- * JUnit 4 tests for the V2 controller's complete configuration workflow,
- * numeric validation, EOF behavior, run history, progress notifications,
- * reentrancy guards, and view/model integration.
+ * JUnit 4 tests for the controller's complete configuration workflow, numeric
+ * validation, EOF behavior, run history, progress notifications, reentrancy
+ * guards, and view/model integration.
  */
 public class SimulationControllerTest
 {
@@ -191,6 +191,7 @@ public class SimulationControllerTest
             "120",
             "20",
             "10",
+            "2",
             "10",
             "30",
             "3",
@@ -227,12 +228,12 @@ public class SimulationControllerTest
     /**
      * Returns an independent modifiable array of default answers.
      *
-     * @return nineteen answers in controller prompt order
+     * @return twenty adaptive-mode answers in controller prompt order
      */
     private String[] answerArray()
     {
         return new String[] { "600", "900", "1200", "1800", "120", "20", "10",
-            "10", "30", "3", "25", "10", "25", "35", "15", "20", "5", "4",
+            "2", "10", "30", "3", "25", "10", "25", "35", "15", "20", "5", "4",
             "123456" };
     }
 
@@ -436,8 +437,8 @@ public class SimulationControllerTest
 
 
     /**
-     * Confirms all nineteen input values reach the intended configuration and
-     * all twelve SimulationOptions settings are preserved correctly.
+     * Confirms all twenty input values reach the intended configuration and all
+     * active SimulationOptions settings are preserved correctly.
      */
     @Test
     public void testCompleteCustomConfigurationMapsEveryField()
@@ -454,6 +455,9 @@ public class SimulationControllerTest
         assertEquals(20, c.getLeftTurnPercent());
         assertEquals(10, c.getUTurnPercent());
         SimulationOptions o = c.getOptions();
+        assertEquals(SignalMode.ADAPTIVE, o.getSignalMode());
+        assertEquals(30, o.getFixedNSGreenSeconds());
+        assertEquals(30, o.getFixedEWGreenSeconds());
         assertEquals(10, o.getMinGreenSeconds());
         assertEquals(30, o.getMaxGreenSeconds());
         assertEquals(3, o.getQueueSwitchThreshold());
@@ -466,7 +470,7 @@ public class SimulationControllerTest
         assertEquals(5, o.getSlowdownSpeedMetersPerSecond());
         assertEquals(4, o.getSlowdownHeadwaySeconds());
         assertEquals(123456L, o.getRandomSeed());
-        assertEquals(19, f.view.prompts.size());
+        assertEquals(20, f.view.prompts.size());
         assertTrue(f.view.errors.isEmpty());
     }
 
@@ -486,6 +490,7 @@ public class SimulationControllerTest
                 "60",
                 "100",
                 "0",
+                "2",
                 "120",
                 "120",
                 "50",
@@ -529,6 +534,7 @@ public class SimulationControllerTest
                     "120",
                     "20",
                     "10",
+                    "2",
                     "10",
                     "30",
                     "3",
@@ -547,7 +553,7 @@ public class SimulationControllerTest
             600,
             selectedConfig(f.controller)
                 .getArrivalRatePerHour(Direction.NORTH));
-        assertEquals(24, f.view.prompts.size());
+        assertEquals(25, f.view.prompts.size());
     }
 
 
@@ -584,7 +590,8 @@ public class SimulationControllerTest
                     values[15],
                     values[16],
                     values[17],
-                    values[18]));
+                    values[18],
+                    values[19]));
         f.controller.configureSimulation();
         assertNotNull(selectedConfig(f.controller));
         assertEquals(4, f.view.errors.size());
@@ -608,6 +615,7 @@ public class SimulationControllerTest
                 "120",
                 "20",
                 "10",
+                "2",
                 "10",
                 "30",
                 "3",
@@ -642,6 +650,7 @@ public class SimulationControllerTest
                 "80",
                 "21",
                 "20",
+                "2",
                 "10",
                 "30",
                 "3",
@@ -677,6 +686,7 @@ public class SimulationControllerTest
                 "120",
                 "20",
                 "10",
+                "2",
                 "20",
                 "19",
                 "20",
@@ -713,6 +723,7 @@ public class SimulationControllerTest
                 "120",
                 "20",
                 "10",
+                "2",
                 "10",
                 "30",
                 "3",
@@ -728,7 +739,7 @@ public class SimulationControllerTest
                 "123456"));
         f.controller.configureSimulation();
         assertEquals(1, f.view.errors.size());
-        assertTrue(f.view.prompts.get(13).contains("0-25"));
+        assertTrue(f.view.prompts.get(14).contains("0-25"));
         assertEquals(
             75,
             selectedConfig(f.controller).getOptions()
@@ -747,7 +758,7 @@ public class SimulationControllerTest
     @Test
     public void testEveryOptionsBoundReprompts()
     {
-        int[] indices = { 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
+        int[] indices = { 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
         String[] invalid =
             { "4", "121", "0", "101", "9", "101", "76", "4", "301", "0", "21" };
         for (int i = 0; i < indices.length; i++)
@@ -778,7 +789,7 @@ public class SimulationControllerTest
     public void testInvalidLongSeedReprompts()
     {
         String[] values = answerArray();
-        values[18] = "";
+        values[19] = "";
         String tooLong = new String(new char[81]).replace('\0', '1');
         Fixture f = new Fixture(
             answers(values) + answers(
@@ -826,6 +837,7 @@ public class SimulationControllerTest
                 "120",
                 "20",
                 "10",
+                "2",
                 "10",
                 "30",
                 "3",
@@ -1131,6 +1143,7 @@ public class SimulationControllerTest
                 "60",
                 "20",
                 "10",
+                "2",
                 "5",
                 "30",
                 "3",
@@ -1151,5 +1164,230 @@ public class SimulationControllerTest
         assertEquals(20, result.getTotalAccidents());
         assertEquals(0, result.getTotalSlowdowns());
         assertTrue(result.getPhaseSwitchCount() > 0);
+    }
+
+
+    /**
+     * Returns a complete fixed-mode input sequence with unequal green times.
+     *
+     * @return nineteen fixed-mode answers in prompt order
+     */
+    private String[] fixedAnswers()
+    {
+        return new String[] { "600", "900", "1200", "1800", "120", "20", "10",
+            "1", "15", "45", "25", "10", "25", "35", "15", "20", "5", "4",
+            "123456" };
+    }
+
+
+    /**
+     * Verifies fixed configuration maps every field and skips adaptive prompts.
+     */
+    @Test
+    public void testFixedConfigurationMapsEveryField()
+    {
+        Fixture f = new Fixture(answers(fixedAnswers()));
+        f.controller.configureSimulation();
+        SimulationConfig c = selectedConfig(f.controller);
+        assertNotNull(c);
+        assertEquals(600, c.getArrivalRatePerHour(Direction.NORTH));
+        assertEquals(900, c.getArrivalRatePerHour(Direction.SOUTH));
+        assertEquals(1200, c.getArrivalRatePerHour(Direction.EAST));
+        assertEquals(1800, c.getArrivalRatePerHour(Direction.WEST));
+        assertEquals(120, c.getDurationSeconds());
+        assertEquals(20, c.getLeftTurnPercent());
+        assertEquals(10, c.getUTurnPercent());
+        SimulationOptions o = c.getOptions();
+        assertEquals(SignalMode.FIXED, o.getSignalMode());
+        assertEquals(15, o.getFixedNSGreenSeconds());
+        assertEquals(45, o.getFixedEWGreenSeconds());
+        assertEquals(10, o.getMinGreenSeconds());
+        assertEquals(60, o.getMaxGreenSeconds());
+        assertEquals(3, o.getQueueSwitchThreshold());
+        assertEquals(25, o.getEmergencyVehiclePercent());
+        assertEquals(10, o.getEventCheckIntervalSeconds());
+        assertEquals(25, o.getAccidentChancePercent());
+        assertEquals(35, o.getSlowdownChancePercent());
+        assertEquals(15, o.getAccidentDurationSeconds());
+        assertEquals(20, o.getSlowdownDurationSeconds());
+        assertEquals(5, o.getSlowdownSpeedMetersPerSecond());
+        assertEquals(4, o.getSlowdownHeadwaySeconds());
+        assertEquals(123456L, o.getRandomSeed());
+        assertEquals(19, f.view.prompts.size());
+        assertTrue(f.view.prompts.get(7).contains("Traffic signal mode"));
+        assertTrue(f.view.prompts.get(8).contains("Fixed NS"));
+        assertTrue(f.view.prompts.get(9).contains("Fixed EW"));
+        for (String prompt : f.view.prompts)
+        {
+            assertFalse(prompt.contains("adaptive green"));
+            assertFalse(prompt.contains("Queue-switch threshold"));
+        }
+        assertTrue(f.view.errors.isEmpty());
+    }
+
+
+    /**
+     * Checks invalid strategy selections are rejected before accepting fixed.
+     */
+    @Test
+    public void testInvalidSignalModeReprompts()
+    {
+        String[] values = fixedAnswers();
+        StringBuilder raw = new StringBuilder();
+        for (int i = 0; i < values.length; i++)
+        {
+            if (i == 7)
+            {
+                raw.append(
+                    answers(
+                        "0",
+                        "3",
+                        "-1",
+                        "fixed",
+                        "",
+                        "1.5",
+                        new String(new char[81]).replace('\0', '9')));
+            }
+            raw.append(values[i]).append('\n');
+        }
+        Fixture f = new Fixture(raw.toString());
+        f.controller.configureSimulation();
+        assertEquals(7, f.view.errors.size());
+        assertEquals(
+            SignalMode.FIXED,
+            selectedConfig(f.controller).getOptions().getSignalMode());
+        assertEquals(26, f.view.prompts.size());
+    }
+
+
+    /**
+     * Checks both fixed green prompts reject invalid values and accept bounds.
+     */
+    @Test
+    public void testFixedGreenBoundsReprompt()
+    {
+        String[] values = fixedAnswers();
+        values[8] = "5";
+        values[9] = "120";
+        StringBuilder raw = new StringBuilder();
+        for (int i = 0; i < values.length; i++)
+        {
+            if (i == 8 || i == 9)
+            {
+                raw.append(answers("0", "4", "121", "abc"));
+            }
+            raw.append(values[i]).append('\n');
+        }
+        Fixture f = new Fixture(raw.toString());
+        f.controller.configureSimulation();
+        SimulationOptions o = selectedConfig(f.controller).getOptions();
+        assertEquals(8, f.view.errors.size());
+        assertEquals(5, o.getFixedNSGreenSeconds());
+        assertEquals(120, o.getFixedEWGreenSeconds());
+    }
+
+
+    /**
+     * Checks EOF at every fixed configuration prompt preserves prior settings.
+     */
+    @Test
+    public void testFixedConfigurationEofPreservesPrevious()
+    {
+        String[] values = fixedAnswers();
+        for (int length = 0; length < values.length; length++)
+        {
+            Fixture f =
+                new Fixture(answers(java.util.Arrays.copyOf(values, length)));
+            SimulationConfig previous = config(600, quietOptions());
+            f.controller.setConfiguration(previous);
+            f.controller.configureSimulation();
+            assertSame(previous, selectedConfig(f.controller));
+            assertTrue(f.view.errors.isEmpty());
+        }
+    }
+
+
+    /**
+     * Verifies configuration, both runs, and comparison through the menu.
+     */
+    @Test
+    public void testFixedAdaptiveMenuComparison()
+    {
+        Fixture f = new Fixture(
+            "1\n" + answers(fixedAnswers()) + "2\n1\n" + defaultAnswers()
+                + "2\n4\n5\n");
+        f.controller.launch();
+        assertTrue(f.view.errors.isEmpty());
+        assertEquals(2, f.view.results.size());
+        assertEquals(1, f.view.comparisons);
+        assertEquals(SignalMode.FIXED, f.view.comparedPrevious.getSignalMode());
+        assertEquals(
+            SignalMode.ADAPTIVE,
+            f.view.comparedCurrent.getSignalMode());
+        assertEquals(150, f.view.comparedPrevious.getTotalArrived());
+        assertEquals(
+            f.view.comparedPrevious.getTotalArrived(),
+            f.view.comparedCurrent.getTotalArrived());
+        assertEquals(
+            f.view.comparedPrevious.getTotalEmergencyArrived(),
+            f.view.comparedCurrent.getTotalEmergencyArrived());
+        assertEquals(
+            f.view.comparedPrevious.getTotalAccidents(),
+            f.view.comparedCurrent.getTotalAccidents());
+        assertEquals(
+            f.view.comparedPrevious.getTotalSlowdowns(),
+            f.view.comparedCurrent.getTotalSlowdowns());
+        assertEquals(3, f.view.comparedPrevious.getPhaseSwitchCount());
+    }
+
+
+    /**
+     * Verifies fixed switches trigger progress at the correct step boundaries.
+     */
+    @Test
+    public void testFixedSignalSwitchTriggersProgress()
+    {
+        Fixture f = new Fixture("");
+        SimulationOptions options = SimulationOptions.builder()
+            .signalMode(SignalMode.FIXED).fixedNSGreenSeconds(15)
+            .fixedEWGreenSeconds(25).emergencyVehiclePercent(0)
+            .accidentChancePercent(0).slowdownChancePercent(0).build();
+        f.controller.setConfiguration(config(0, options));
+        f.controller.runSimulation();
+        int[] expected = { 0, 16, 41, 56, 60 };
+        assertEquals(expected.length, f.view.progress.size());
+        for (int i = 0; i < expected.length; i++)
+        {
+            assertEquals(
+                expected[i],
+                f.view.progress.get(i).getElapsedSeconds());
+        }
+        assertEquals(3, f.view.results.get(0).getPhaseSwitchCount());
+        assertEquals(SignalMode.FIXED, f.view.results.get(0).getSignalMode());
+    }
+
+
+    /**
+     * Verifies a new strategy selected during a run applies only next time.
+     */
+    @Test
+    public void testModeUpdateDuringRunAppliesNextTime()
+    {
+        Fixture f = new Fixture("");
+        SimulationOptions fixed = SimulationOptions.builder()
+            .signalMode(SignalMode.FIXED).fixedNSGreenSeconds(15)
+            .fixedEWGreenSeconds(25).emergencyVehiclePercent(0)
+            .accidentChancePercent(0).slowdownChancePercent(0).build();
+        f.controller.setConfiguration(config(0, fixed));
+        f.view.firstProgressHook =
+            () -> f.controller.setConfiguration(config(0, quietOptions()));
+        f.controller.runSimulation();
+        f.controller.runSimulation();
+        assertEquals(SignalMode.FIXED, f.view.results.get(0).getSignalMode());
+        assertEquals(3, f.view.results.get(0).getPhaseSwitchCount());
+        assertEquals(
+            SignalMode.ADAPTIVE,
+            f.view.results.get(1).getSignalMode());
+        assertEquals(0, f.view.results.get(1).getPhaseSwitchCount());
     }
 }

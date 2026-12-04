@@ -12,7 +12,7 @@ import java.util.Scanner;
 import org.junit.Test;
 
 /**
- * JUnit 4 tests for V2 TerminalView input, progress snapshots, final reports,
+ * JUnit 4 tests for TerminalView input, progress snapshots, final reports,
  * comparisons, US-locale formatting, and invalid arguments.
  */
 public class TerminalViewTest
@@ -189,6 +189,49 @@ public class TerminalViewTest
         int slowdowns,
         int switches)
     {
+        return report(
+            completed,
+            mean,
+            emergencyCompleted,
+            emergencyMean,
+            accidents,
+            slowdowns,
+            switches,
+            SignalMode.ADAPTIVE);
+    }
+
+
+    /**
+     * Creates a populated report with an explicitly selected signal strategy.
+     *
+     * @param completed
+     *            number of completed vehicles
+     * @param mean
+     *            mean completed-vehicle waiting time
+     * @param emergencyCompleted
+     *            completed emergency vehicles
+     * @param emergencyMean
+     *            mean completed-emergency waiting time
+     * @param accidents
+     *            number of accident starts
+     * @param slowdowns
+     *            number of slowdown starts
+     * @param switches
+     *            number of phase changes
+     * @param mode
+     *            signal strategy used by the run
+     * @return immutable report
+     */
+    private SimulationResults report(
+        int completed,
+        Double mean,
+        int emergencyCompleted,
+        Double emergencyMean,
+        int accidents,
+        int slowdowns,
+        int switches,
+        SignalMode mode)
+    {
         return new SimulationResults(
             120,
             completed + 9,
@@ -203,7 +246,8 @@ public class TerminalViewTest
             emergencyMean,
             accidents,
             slowdowns,
-            switches);
+            switches,
+            mode);
     }
 
 
@@ -315,7 +359,7 @@ public class TerminalViewTest
         Fixture f = new Fixture("");
         f.view.showMenu();
         String text = f.text();
-        assertTrue(text.contains("4WayChaos V2"));
+        assertTrue(text.contains("4WayChaos V_Final"));
         assertTrue(text.contains("1. Configure simulation"));
         assertTrue(text.contains("2. Run simulation"));
         assertTrue(text.contains("3. View latest results"));
@@ -335,8 +379,8 @@ public class TerminalViewTest
         f.view.showMenu();
         assertEquals("5", f.view.prompt("Choice: "));
         assertTrue(
-            f.text().indexOf("4WayChaos V2") != f.text()
-                .lastIndexOf("4WayChaos V2"));
+            f.text().indexOf("4WayChaos V_Final") != f.text()
+                .lastIndexOf("4WayChaos V_Final"));
     }
 
 
@@ -566,7 +610,7 @@ public class TerminalViewTest
         Fixture f = new Fixture("");
         f.view.showResults(report(11, 6.5, 4, 5.25, 2, 3, 5));
         String text = f.text();
-        assertTrue(text.contains("Incidents and adaptive signals:"));
+        assertTrue(text.contains("Incidents and traffic signals:"));
         assertTrue(text.contains("Accidents: 2"));
         assertTrue(text.contains("Slowdowns: 3"));
         assertTrue(text.contains("Signal phase switches: 5"));
@@ -803,5 +847,67 @@ public class TerminalViewTest
         assertInvalid(() -> f.view.showComparison(null, valid));
         assertInvalid(() -> f.view.showComparison(valid, null));
         assertInvalid(() -> f.view.showComparison(null, null));
+    }
+
+
+    /**
+     * Verifies the result displays the actual mode and a strategy-neutral
+     * incident heading for each supported strategy.
+     */
+    @Test
+    public void testResultsDisplaySignalMode()
+    {
+        for (SignalMode mode : SignalMode.values())
+        {
+            Fixture f = new Fixture("");
+            f.view.showResults(report(11, 6.5, 4, 5.25, 2, 3, 5, mode));
+            assertTrue(f.text().contains("Signal mode: " + mode.name()));
+            assertTrue(f.text().contains("Incidents and traffic signals:"));
+            assertFalse(f.text().contains("Incidents and adaptive signals:"));
+        }
+    }
+
+
+    /**
+     * Verifies the previous and current columns identify different strategies
+     * in the correct chronological order, including when their order reverses.
+     */
+    @Test
+    public void testComparisonDisplaysSignalModesInCorrectColumns()
+    {
+        SimulationResults fixed =
+            report(11, 6.5, 4, 5.25, 2, 3, 5, SignalMode.FIXED);
+        SimulationResults adaptive =
+            report(14, 4.0, 5, 3.75, 5, 1, 10, SignalMode.ADAPTIVE);
+        Fixture first = new Fixture("");
+        first.view.showComparison(fixed, adaptive);
+        assertTrue(
+            first.text().matches(
+                "(?s).*Signal mode\\s+FIXED\\s+ADAPTIVE[^\\S\\r\\n]*\\R.*"));
+        Fixture second = new Fixture("");
+        second.view.showComparison(adaptive, fixed);
+        assertTrue(
+            second.text().matches(
+                "(?s).*Signal mode\\s+ADAPTIVE\\s+FIXED[^\\S\\r\\n]*\\R.*"));
+    }
+
+
+    /**
+     * Verifies comparisons also label both reports when their modes match.
+     */
+    @Test
+    public void testComparisonDisplaysMatchingSignalModes()
+    {
+        for (SignalMode mode : SignalMode.values())
+        {
+            Fixture f = new Fixture("");
+            SimulationResults result = report(11, 6.5, 4, 5.25, 2, 3, 5, mode);
+            f.view.showComparison(result, result);
+            assertTrue(
+                f.text().matches(
+                    "(?s).*Signal mode\\s+" + mode.name() + "\\s+" + mode.name()
+                        + "[^\\S\\r\\n]*\\R.*"));
+            assertEquals(mode, result.getSignalMode());
+        }
     }
 }

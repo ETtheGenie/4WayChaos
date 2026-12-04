@@ -6,9 +6,9 @@ import java.util.Locale;
 import java.util.Scanner;
 
 /**
- * Text-only presentation layer for 4WayChaos V2. Reads raw input and displays
- * immutable simulation snapshots and reports. The controller validates input;
- * the model owns traffic behavior and statistics.
+ * Text-only presentation layer for 4WayChaos V_Final. Reads raw input and
+ * displays immutable simulation snapshots and reports. The controller validates
+ * input; the model owns traffic behavior and statistics.
  */
 public class TerminalView
 {
@@ -75,7 +75,7 @@ public class TerminalView
     public void showMenu()
     {
         output.println();
-        output.println("=== 4WayChaos V2 ===");
+        output.println("=== 4WayChaos V_Final ===");
         output.println("1. Configure simulation");
         output.println("2. Run simulation");
         output.println("3. View latest results");
@@ -103,10 +103,10 @@ public class TerminalView
 
 
     /**
-     * Displays a read-only V2 progress snapshot. The signal phase is the one
-     * most recently applied (or the initial phase at elapsed time zero).
-     * Incidents are shown at the elapsed-time boundary with their remaining
-     * duration; emergency queue counts are subsets of waiting vehicles.
+     * Displays a read-only progress snapshot. The signal phase is the one most
+     * recently applied (or the initial phase at elapsed time zero). Incidents
+     * are shown at the elapsed-time boundary with their remaining duration;
+     * emergency queue counts are subsets of waiting vehicles.
      *
      * @param snapshot
      *            immutable progress information
@@ -164,9 +164,9 @@ public class TerminalView
 
 
     /**
-     * Displays an immutable completed V2 report: traffic totals, overall and
-     * emergency waiting times, incident counts, signal switches, and queue
-     * statistics. Undefined averages are displayed as N/A.
+     * Displays an immutable completed report: signal strategy, traffic totals,
+     * overall and emergency waiting times, incident counts, signal switches,
+     * and queue statistics. Undefined averages are displayed as N/A.
      *
      * @param results
      *            final simulation results
@@ -181,6 +181,7 @@ public class TerminalView
         }
         output.println();
         output.println("=== Final Simulation Results ===");
+        output.println("Signal mode: " + results.getSignalMode());
         output
             .println("Duration: " + results.getDurationSeconds() + " seconds");
         output.println("Arrived: " + results.getTotalArrived());
@@ -204,7 +205,7 @@ public class TerminalView
                 results.getAverageEmergencyWaitingTimeSeconds()));
 
         output.println();
-        output.println("Incidents and adaptive signals:");
+        output.println("Incidents and traffic signals:");
         output.println("Accidents: " + results.getTotalAccidents());
         output.println("Slowdowns: " + results.getTotalSlowdowns());
         output
@@ -262,6 +263,10 @@ public class TerminalView
             "Previous",
             "Current");
 
+        printComparisonRow(
+            "Signal mode",
+            previous.getSignalMode().name(),
+            current.getSignalMode().name());
         printComparisonRow(
             "Duration (s)",
             Integer.toString(previous.getDurationSeconds()),
