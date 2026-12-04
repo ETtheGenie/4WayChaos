@@ -1,4 +1,3 @@
-
 package defaultPackage;
 
 import java.util.Collections;
@@ -6,14 +5,13 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Immutable final report for a completed V2 intersection simulation. Includes
- * overall and emergency vehicle performance, incident counts, adaptive signal
- * switching, and final, average, and maximum queue lengths. Emergency vehicles
- * are included in the overall arrival/completion totals.
+ * Immutable final report for a completed intersection simulation. Includes
+ * signal strategy, overall and emergency vehicle statistics, incident counts,
+ * signal switching, and queue measurements.
  */
 public final class SimulationResults
 {
-
+    private final SignalMode signalMode;
     private final int durationSeconds;
     private final int totalArrived;
     private final int totalCompleted;
@@ -33,41 +31,40 @@ public final class SimulationResults
     private final Map<Direction, Integer> maximumQueueLengths;
 
     /**
-     * Constructs a validated immutable report for one completed simulation.
-     * Queue waiting-time averages include only vehicles that have completed.
-     * Each incident is counted once at its start, not once per active second.
+     * Constructs an adaptive-mode report using the original V2 signature.
+     * Retained for existing callers and test fixtures. New model code must use
+     * the overload that explicitly supplies the run's signal mode.
      *
      * @param durationSeconds
-     *            total simulated duration in seconds
+     *            total simulation duration
      * @param totalArrived
-     *            all generated vehicles, including emergencies
+     *            all generated vehicles
      * @param totalCompleted
-     *            all completed crossings, including emergencies
+     *            all completed crossings
      * @param crossingCount
-     *            vehicles still crossing at simulation termination
+     *            vehicles still crossing
      * @param averageWaitingTimeSeconds
-     *            average wait of completed vehicles, or null if none completed
+     *            mean completed vehicle wait
      * @param finalQueueLengths
-     *            final waiting queue length per direction
+     *            final queue lengths
      * @param averageQueueLengths
-     *            mean sampled waiting queue per direction
+     *            average queue lengths
      * @param maximumQueueLengths
-     *            greatest sampled queue per direction
+     *            maximum queue lengths
      * @param totalEmergencyArrived
-     *            generated emergency vehicles (subset)
+     *            generated emergency vehicles
      * @param totalEmergencyCompleted
-     *            completed emergency vehicles (subset)
+     *            completed emergency vehicles
      * @param averageEmergencyWaitingTimeSeconds
-     *            average wait of completed emergency vehicles, or null if none
-     *            completed
+     *            mean emergency wait
      * @param totalAccidents
-     *            number of accidents started during the run
+     *            accidents started
      * @param totalSlowdowns
-     *            number of slowdowns started during the run
+     *            slowdowns started
      * @param phaseSwitchCount
-     *            number of adaptive signal phase changes
+     *            signal phase changes
      * @throws IllegalArgumentException
-     *             if any supplied data is inconsistent
+     *             if supplied data is inconsistent
      */
     public SimulationResults(
         int durationSeconds,
@@ -85,17 +82,97 @@ public final class SimulationResults
         int totalSlowdowns,
         int phaseSwitchCount)
     {
+        this(
+            durationSeconds,
+            totalArrived,
+            totalCompleted,
+            crossingCount,
+            averageWaitingTimeSeconds,
+            finalQueueLengths,
+            averageQueueLengths,
+            maximumQueueLengths,
+            totalEmergencyArrived,
+            totalEmergencyCompleted,
+            averageEmergencyWaitingTimeSeconds,
+            totalAccidents,
+            totalSlowdowns,
+            phaseSwitchCount,
+            SignalMode.ADAPTIVE);
+    }
+
+
+    /**
+     * Constructs a validated immutable report for a completed simulation.
+     * Waiting-time averages include only vehicles that have completed. Each
+     * incident is counted once at its start.
+     *
+     * @param durationSeconds
+     *            total simulation duration
+     * @param totalArrived
+     *            all generated vehicles
+     * @param totalCompleted
+     *            all completed crossings
+     * @param crossingCount
+     *            vehicles still crossing
+     * @param averageWaitingTimeSeconds
+     *            mean completed vehicle wait
+     * @param finalQueueLengths
+     *            final queue lengths
+     * @param averageQueueLengths
+     *            average queue lengths
+     * @param maximumQueueLengths
+     *            maximum queue lengths
+     * @param totalEmergencyArrived
+     *            generated emergency vehicles
+     * @param totalEmergencyCompleted
+     *            completed emergency vehicles
+     * @param averageEmergencyWaitingTimeSeconds
+     *            mean emergency wait
+     * @param totalAccidents
+     *            accidents started
+     * @param totalSlowdowns
+     *            slowdowns started
+     * @param phaseSwitchCount
+     *            signal phase changes
+     * @param signalMode
+     *            signal strategy used for this run
+     * @throws IllegalArgumentException
+     *             if supplied data is inconsistent
+     */
+    public SimulationResults(
+        int durationSeconds,
+        int totalArrived,
+        int totalCompleted,
+        int crossingCount,
+        Double averageWaitingTimeSeconds,
+        Map<Direction, Integer> finalQueueLengths,
+        Map<Direction, Double> averageQueueLengths,
+        Map<Direction, Integer> maximumQueueLengths,
+        int totalEmergencyArrived,
+        int totalEmergencyCompleted,
+        Double averageEmergencyWaitingTimeSeconds,
+        int totalAccidents,
+        int totalSlowdowns,
+        int phaseSwitchCount,
+        SignalMode signalMode)
+    {
+        if (signalMode == null)
+        {
+            throw new IllegalArgumentException("Signal mode cannot be null.");
+        }
 
         if (durationSeconds < SimulationConfig.MIN_DURATION_SECONDS
             || durationSeconds > SimulationConfig.MAX_DURATION_SECONDS)
         {
             throw new IllegalArgumentException("Invalid simulation duration.");
         }
+
         if (totalArrived < 0 || totalCompleted < 0 || crossingCount < 0)
         {
             throw new IllegalArgumentException(
                 "Vehicle counts cannot be negative.");
         }
+
         if (totalEmergencyArrived < 0 || totalEmergencyArrived > totalArrived
             || totalEmergencyCompleted < 0
             || totalEmergencyCompleted > totalEmergencyArrived
@@ -104,18 +181,22 @@ public final class SimulationResults
                 - totalEmergencyArrived)
         {
             throw new IllegalArgumentException(
-                "Emergency and normal completion counts must be subsets of arrivals.");
+                "Emergency and normal completion counts must be "
+                    + "subsets of arrivals.");
         }
+
         if (totalAccidents < 0 || totalSlowdowns < 0 || phaseSwitchCount < 0
             || phaseSwitchCount > durationSeconds)
         {
             throw new IllegalArgumentException(
                 "Incident and phase-switch counts must be valid.");
         }
+
         requireAverage(
             "Overall waiting time",
             averageWaitingTimeSeconds,
             totalCompleted);
+
         requireAverage(
             "Emergency waiting time",
             averageEmergencyWaitingTimeSeconds,
@@ -132,9 +213,12 @@ public final class SimulationResults
         }
 
         EnumMap<Direction, Integer> finalCopy = new EnumMap<>(Direction.class);
+
         EnumMap<Direction, Double> averageCopy = new EnumMap<>(Direction.class);
+
         EnumMap<Direction, Integer> maximumCopy =
             new EnumMap<>(Direction.class);
+
         long totalWaiting = 0L;
 
         for (Direction direction : Direction.values())
@@ -151,19 +235,22 @@ public final class SimulationResults
                 throw new IllegalArgumentException(
                     "Invalid queue statistics for " + direction + ".");
             }
+
             finalCopy.put(direction, finalLength);
             averageCopy.put(direction, averageLength);
             maximumCopy.put(direction, maximumLength);
+
             totalWaiting += finalLength;
         }
 
-        // Long arithmetic ensures no overflow before conservation is checked.
+        // Long arithmetic prevents overflow during conservation checks.
         if (totalWaiting + (long)crossingCount + totalCompleted != totalArrived)
         {
             throw new IllegalArgumentException(
                 "Arrived must equal waiting + crossing + completed.");
         }
 
+        this.signalMode = signalMode;
         this.durationSeconds = durationSeconds;
         this.totalArrived = totalArrived;
         this.totalCompleted = totalCompleted;
@@ -171,30 +258,34 @@ public final class SimulationResults
         this.crossingCount = crossingCount;
         this.totalEmergencyArrived = totalEmergencyArrived;
         this.totalEmergencyCompleted = totalEmergencyCompleted;
+
         this.averageWaitingTimeSeconds = averageWaitingTimeSeconds;
         this.averageEmergencyWaitingTimeSeconds =
             averageEmergencyWaitingTimeSeconds;
+
         this.totalAccidents = totalAccidents;
         this.totalSlowdowns = totalSlowdowns;
         this.phaseSwitchCount = phaseSwitchCount;
+
         this.finalQueueLengths = Collections.unmodifiableMap(finalCopy);
+
         this.averageQueueLengths = Collections.unmodifiableMap(averageCopy);
+
         this.maximumQueueLengths = Collections.unmodifiableMap(maximumCopy);
     }
 
 
     /**
-     * Checks that a waiting-time average is defined exactly when its group
-     * contains at least one completed vehicle.
+     * Validates an average against its completed vehicle count.
      *
      * @param label
-     *            metric name included in an error message
+     *            metric name
      * @param average
-     *            nullable mean waiting time in seconds
+     *            nullable waiting-time average
      * @param completed
-     *            number of completed vehicles in the group
+     *            completed vehicle count
      * @throws IllegalArgumentException
-     *             for missing, unexpected, or bad averages
+     *             if the average is inconsistent
      */
     private static
         void
@@ -205,6 +296,15 @@ public final class SimulationResults
         {
             throw new IllegalArgumentException("Invalid " + label + ".");
         }
+    }
+
+
+    /**
+     * @return signal strategy used to produce this report
+     */
+    public SignalMode getSignalMode()
+    {
+        return signalMode;
     }
 
 
@@ -227,7 +327,7 @@ public final class SimulationResults
 
 
     /**
-     * @return total completed vehicles, including emergency vehicles
+     * @return total completions, including emergency vehicles
      */
     public int getTotalCompleted()
     {
@@ -236,7 +336,7 @@ public final class SimulationResults
 
 
     /**
-     * @return vehicles still waiting in all four approach queues
+     * @return vehicles still waiting across all four approaches
      */
     public int getWaitingCount()
     {
@@ -254,7 +354,7 @@ public final class SimulationResults
 
 
     /**
-     * @return average queue wait in seconds, or null if none completed
+     * @return average completed vehicle wait, or null if none completed
      */
     public Double getAverageWaitingTimeSeconds()
     {
@@ -281,7 +381,7 @@ public final class SimulationResults
 
 
     /**
-     * @return emergency vehicles that have not completed by the end of the run
+     * @return emergency vehicles not completed by simulation termination
      */
     public int getEmergencyUnfinishedCount()
     {
@@ -290,8 +390,7 @@ public final class SimulationResults
 
 
     /**
-     * @return average completed emergency vehicle wait, or null if none
-     *             completed
+     * @return average completed emergency wait, or null if none completed
      */
     public Double getAverageEmergencyWaitingTimeSeconds()
     {
@@ -300,7 +399,7 @@ public final class SimulationResults
 
 
     /**
-     * @return total accidents that began during the run
+     * @return accidents that began during the run
      */
     public int getTotalAccidents()
     {
@@ -309,7 +408,7 @@ public final class SimulationResults
 
 
     /**
-     * @return total slowdowns that began during the run
+     * @return slowdowns that began during the run
      */
     public int getTotalSlowdowns()
     {
@@ -327,7 +426,7 @@ public final class SimulationResults
 
 
     /**
-     * @return immutable map of final waiting queue lengths
+     * @return immutable map of final queue lengths
      */
     public Map<Direction, Integer> getFinalQueueLengths()
     {
@@ -336,7 +435,7 @@ public final class SimulationResults
 
 
     /**
-     * @return immutable map of mean sampled waiting queue lengths
+     * @return immutable map of average queue lengths
      */
     public Map<Direction, Double> getAverageQueueLengths()
     {
@@ -345,7 +444,7 @@ public final class SimulationResults
 
 
     /**
-     * @return immutable map of maximum sampled waiting queue lengths
+     * @return immutable map of maximum queue lengths
      */
     public Map<Direction, Integer> getMaximumQueueLengths()
     {
@@ -354,11 +453,11 @@ public final class SimulationResults
 
 
     /**
-     * Returns the number of vehicles waiting in an approach at termination.
+     * Returns the final queue length for an approach.
      *
      * @param direction
      *            incoming approach
-     * @return final waiting queue length
+     * @return final queue length
      * @throws IllegalArgumentException
      *             if direction is null
      */
@@ -370,11 +469,11 @@ public final class SimulationResults
 
 
     /**
-     * Returns average waiting queue length in a given approach over the run.
+     * Returns the average queue length for an approach.
      *
      * @param direction
      *            incoming approach
-     * @return average waiting queue length
+     * @return average queue length
      * @throws IllegalArgumentException
      *             if direction is null
      */
@@ -386,11 +485,11 @@ public final class SimulationResults
 
 
     /**
-     * Returns the largest sampled queue length for a given approach.
+     * Returns the maximum sampled queue length for an approach.
      *
      * @param direction
      *            incoming approach
-     * @return maximum waiting queue length
+     * @return maximum queue length
      * @throws IllegalArgumentException
      *             if direction is null
      */
