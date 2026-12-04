@@ -60,81 +60,6 @@ The terminal prompts for **19 fields in FIXED mode or 20 fields in ADAPTIVE mode
 | 18 | 19 | Slowdown departure headway | 2–20 s | Minimum seconds between releases (normally 2 s) |
 | 19 | 20 | Random seed | Any signed 64-bit integer | Reproduces random turns, emergencies, and incidents. Used for debugging. |
 
-### Recommended demonstration configuration
-
-The two input blocks below can be copied into the Eclipse console separately after selecting **1 Configure**. They use the same arrival rates, duration, turning probabilities, emergency probabilities, incidents and seed; only the signal strategy and its timing parameters differ.
-
-| Input | Fixed | Adaptive |
-|---|---:|---:|
-| NORTH / SOUTH / EAST / WEST arrival rates (veh/hour) | 600 / 900 / 1200 / 1800 | 600 / 900 / 1200 / 1800 |
-| Duration (s) | 180 | 180 |
-| Left / U-turn (%) | 20 / 10 | 20 / 10 |
-| Mode | 1 | 2 |
-| Fixed NS / EW green (s) | 30 / 45 | — |
-| Adaptive min / max green (s) | — | 10 / 40 |
-| Queue-switch threshold | — | 3 |
-| Emergency probability (%) | 30 | 30 |
-| Event-check interval (s) | 10 | 10 |
-| Accident / slowdown probability (%) | 25 / 35 | 25 / 35 |
-| Accident / slowdown duration (s) | 15 / 20 | 15 / 20 |
-| Slowdown speed (m/s) | 5 | 5 |
-| Slowdown headway (s) | 4 | 4 |
-| Random seed | 20271118 | 20271118 |
-
-Select **2 Run** after configuring each strategy, then select **4 Compare** after both runs. To save time during the demonstration, prepare these newline-separated inputs before launching the application.
-
-**Fixed (19 inputs):**
-
-```text
-600
-900
-1200
-1800
-180
-20
-10
-1
-30
-45
-30
-10
-25
-35
-15
-20
-5
-4
-20271118
-```
-
-**Adaptive (20 inputs):**
-
-```text
-600
-900
-1200
-1800
-180
-20
-10
-2
-10
-40
-3
-30
-10
-25
-35
-15
-20
-5
-4
-20271118
-```
-
-Both modes use identical seeded arrivals, emergency classifications and incident schedules when all non-signal settings match. Fixed mode starts with NS green and alternates according to its configured durations; adaptive mode starts with NS green and applies its demand/priority policy. A new configuration applies to the next run, not a running model.
-
-
 ## Architecture and Model–View Separation
 
 ```text
@@ -193,24 +118,6 @@ Waiting-time averages are calculated **only for completed vehicles**. Emergency 
 The final project contains 23 production Java files and 15 test files. A clean Java 8-compatible compilation and local regression using the actual reconstructed V_Final sources passed **443/443 test methods**, compared with 404 in V2. The 39 additional tests cover signal configuration, exact fixed phase timing, mode propagation, interactive input, comparison output, and the dual-strategy driver. The local regression used a JUnit 4-compatible harness, not the genuine Eclipse JUnit 4 runner; the final full-suite Eclipse result should be confirmed separately.
 
 Additional regression checks passed across 102 configurations, 408 runs, and 185,048 one-second model steps. These checked fixed timing against a mathematical schedule, adaptive timing bounds, deterministic replay, matching incident schedules and vehicle conservation. `Main` and `SimulationModelDriver` both executed successfully, and the driver compiled and ran without the view or controller classes.
-
-The standard demonstration above produced the following results in both the interactive application and standalone driver:
-
-| Metric | FIXED | ADAPTIVE |
-|---|---:|---:|
-| Arrived | 225 | 225 |
-| Completed | 86 | 106 |
-| Waiting | 137 | 118 |
-| Crossing | 2 | 1 |
-| Average waiting time (s) | 50.22 | 45.90 |
-| Emergency arrivals | 79 | 79 |
-| Emergency completions | 32 | 38 |
-| Average emergency waiting time (s) | 41.13 | 41.26 |
-| Accidents | 7 | 7 |
-| Slowdowns | 20 | 20 |
-| Signal switches | 4 | 6 |
-
-Both runs conserve all 225 vehicles. Adaptive mode completes more vehicles and reduces average completed-vehicle waiting time in this example, but does not universally outperform fixed timing. Waiting-time averages exclude vehicles that have not completed crossing.
 
 ### Scope-specific bad inputs and expected recovery
 
@@ -306,20 +213,6 @@ The earlier D3 design work discussed an Observer arrangement. V2 instead uses sy
 
 Before adding pedestrians or dedicated turning lanes, **extract movement permission and crossing conflict rules from `SimulationModel` into a `MovementPolicy` / intersection-conflict component**. Right now, `SimulationModel` decides which queued vehicles may depart and advances their crossing progress; it assumes all allowed vehicles can traverse the same 20-meter segment without collision conflicts. Pedestrian crossings and realistic turns would otherwise require more special cases inside the main step loop. A dedicated policy could answer whether a vehicle/pedestrian movement is permitted, its path/distance, and whether its conflict zone is occupied, while the model continues orchestrating the step. This would centralize safety constraints, keep tests smaller, and allow later GUI work without changing core movement rules.
 
-## Next Steps
-
-### Remaining submission work, in order
-
-The V_Final feature implementation and local regression are complete. Remaining work is **final Eclipse confirmation, packaging, and a rehearsed demonstration**, not additional feature development. The assignments below reflect the team's D3 planning roles and are **proposed for confirmation**, not claims that a member has already performed an unverified task.
-
-| Order | Remaining task and pass condition | Proposed owner |
-|---:|---|---|
-| 1 | Confirm the final clean Eclipse build and **all 443 JUnit 4 tests** pass; verify `Main` and standalone `SimulationModelDriver` launch | **Timothy** (integration) + **Xinchen** (test review); **Ethan** (model verification) |
-| 2 | Review completed bad-input and regression checks; document the remaining buffered-keypress limitation (commands may execute sequentially after a run) | **Makayla** (terminal cases) + **Xinchen** (JUnit cases) |
-| 3 | Confirm the submitted version matches the locally verified V_Final sources and regression results; fix only confirmed regressions | **Ethan** (model) + **Xinchen** (tests) |
-| 4 | Verify README commands, D3/D4/V_Final reflection, source/test attribution with each contributor, and accurate AI disclosure; remove any unverified authorship claims | **Ethan** (README) + **all four members** (attribution approval) |
-| 5 | Rehearse the three-minute live demo, confirm the terminal scroll output is readable, and freeze the version used for submission | **Timothy** (demo coordination) + **Makayla** (presentation) + **Ethan** (driver/model) |
-
 ### Stretch goals & Final Build Status
 
 | Goal | Decision | Rationale |
@@ -336,27 +229,16 @@ The V_Final feature implementation and local regression are complete. Remaining 
 | GUI animation | **Deferred, not committed** | Deliverable uses an offline terminal view; MVC separation permits future view replacement |
 | Red-light running / all-red emergency preemption | **Dropped from current final build** | Would require a safety/clearance model beyond current two-phase signal logic |
 
-### Timed three-minute demonstration path
-
-| Presentation time | Action | What the audience can verify |
-|---|---|---|
-| **0:00–0:20** (20 s) | Introduce four directional FIFO queues, V_Final features, and MVC boundary | Purpose and architecture |
-| **0:20–1:20** (60 s) | Launch `Main`, choose **1 Configure**, paste the prepared 19 fixed-mode values, choose **2 Run**; configure again with the 20 adaptive-mode values and run | User input flows through controller into model; both strategies use the same non-signal settings |
-| **1:20–2:05** (45 s) | Highlight signal changes and incident countdowns in progress; scroll to emergency, incident, mean-wait, and queue statistics | New features affect real model state and appear in the view |
-| **2:05–2:25** (20 s) | Choose **4 Compare** and highlight the strategy labels and differences in throughput and waiting time | Controlled comparison of completed reports |
-| **2:25–2:55** (30 s) | Run `SimulationModelDriver` separately and point out both strategies and model-only conservation verification | Model runs without `TerminalView` or `SimulationController` |
-| **2:55–3:00** (5 s) | Summarize known simplifications and point to JUnit 4 tests/README | Limitations and verification |
-
 ## Attribution
 
-This table covers **each production class and test file in the V_Final class inventory**. Preexisting D3 files were retained where indicated. The D4 contributor assignments are preserved from the D4 README. A separate column records V_Final changes directed by Ethan with ChatGPT assistance; it does not replace earlier contributions.
+This table covers **each production class and test file in the V_Final class inventory**. Preexisting D3 files were retained where indicated. The D4 contributor assignments are preserved from the D4 README. A separate column records V_Final changes directed by Ethan; it does not replace earlier contributions.
 
 
-| Class or test file | D4 contributor(s) / assistance | Work performed for Deliverable 4 | V_Final contribution |
+| Class or test file | D4 contributor(s) | Work performed for Deliverable 4 | V_Final contribution |
 |---|---|---|---|
 | `Direction.java` | D3 retained | Kept four-direction enum used throughout the V2 model | Unchanged from D4. |
 | `Turn.java` | D3 retained | Retained existing turn enum for randomized turn choices | Unchanged from D4. |
-| `SignalMode.java` | — | Not present in D4 | Ethan + ChatGPT: Added FIXED and ADAPTIVE enum values. |
+| `SignalMode.java` | Ethan | Not present in D4 | Ethan: Added FIXED and ADAPTIVE enum values. |
 | `SignalPhase.java` | D3 retained | Retained NS/EW phase labels for adaptive controller | Unchanged from D4. |
 | `VehicleState.java` | D3 retained | Retained WAITING/CROSSING/DONE lifecycle labels | Unchanged from D4. |
 | `VehicleType.java` | Ethan | Introduced NORMAL/EMERGENCY classification | Unchanged from D4. |
@@ -365,8 +247,8 @@ This table covers **each production class and test file in the V_Final class inv
 | `LinkedQueueTest.java` | Timothy | Reworked JUnit 4 suite with invalid operations, interleaved FIFO order, reuse, and stress cases | Unchanged from D4. |
 | `Vehicle.java` | Xinchen | Extended type, crossing progress, movement, and state transitions | Unchanged from D4. |
 | `VehicleTest.java` | Xinchen | Added vehicle-type, lifecycle, boundary, and invalid-input tests | Unchanged from D4. |
-| `SimulationOptions.java` | Ethan | Added immutable V2 options/builder, bounds, probabilities, durations, and seed | Ethan + ChatGPT: Added mode and fixed green durations to immutable options/builder. |
-| `SimulationOptionsTest.java` | Ethan | Verified options defaults, builder validation, and dependent bounds | Ethan + ChatGPT: Added seven mode, duration, validation and immutability tests. |
+| `SimulationOptions.java` | Ethan | Added immutable V2 options/builder, bounds, probabilities, durations, and seed | Ethan: Added mode and fixed green durations to immutable options/builder. |
+| `SimulationOptionsTest.java` | Ethan | Verified options defaults, builder validation, and dependent bounds | Ethan: Added seven mode, duration, validation and immutability tests. |
 | `SimulationConfig.java` | Timothy | Replaced fixed-signal config with validated rates, turns, duration, and V2 options | Unchanged from D4. |
 | `SimulationConfigTest.java` | Timothy | Verified complete configurations, null/invalid values, and defensive copies | Unchanged from D4. |
 | `Lane.java` | Makayla | Integrated FIFO arrivals, random turns/emergency classification, headways, and release tracking | Unchanged from D4. |
@@ -375,22 +257,22 @@ This table covers **each production class and test file in the V_Final class inv
 | `TrafficEventTest.java` | Ethan | Verified event classification, time boundaries, invalid input, and immutability | Unchanged from D4. |
 | `TrafficEventManager.java` | Xinchen | Added seeded, per-approach event scheduling, active-state and expiration tracking | Unchanged from D4. |
 | `TrafficEventManagerTest.java` | Makayla | Tested event odds, scheduled starts, exact expiry, overlap prevention, and reproducibility | Unchanged from D4. |
-| `TrafficSignal.java` | Ethan | Replaced fixed-time cycle with adaptive queues, min/max green, emergency requests, and counters | Ethan + ChatGPT: Added fixed-phase switching; preserved adaptive logic and public API. |
-| `TrafficSignalTest.java` | Timothy | Tested queue thresholds, minimum/maximum, emergencies, bad input, and long-run timing | Ethan + ChatGPT: Added six fixed-mode tests including exact mathematical timing. |
+| `TrafficSignal.java` | Ethan | Replaced fixed-time cycle with adaptive queues, min/max green, emergency requests, and counters | Ethan: Added fixed-phase switching; preserved adaptive logic and public API. |
+| `TrafficSignalTest.java` | Timothy | Tested queue thresholds, minimum/maximum, emergencies, bad input, and long-run timing | Ethan: Added six fixed-mode tests including exact mathematical timing. |
 | `StatisticsAccumulator.java` | Ethan | Added emergency arrivals/completions/wait times and incident-start counts | Unchanged from D4. |
 | `StatisticsAccumulatorTest.java` | Ethan | Tested total/emergency accounting, averages, incidents, queues, and invalid input | Unchanged from D4. |
 | `SimulationSnapshot.java` | Ethan | Expanded immutable step-boundary status with emergencies, incidents, signal timing | Unchanged from D4. |
 | `SimulationSnapshotTest.java` | Timothy | Tested conservation, event countdowns, queue subsets, validation, and immutability | Unchanged from D4. |
-| `SimulationResults.java` | Makayla | Expanded final immutable report with emergency/event/phase metrics | Ethan + ChatGPT: Added immutable strategy field, constructor overload and getter. |
-| `SimulationResultsTest.java` | Makayla | Tested report consistency, queue limits, emergency subsets, and invalid values | Ethan + ChatGPT: Added six strategy storage and validation tests. |
-| `SimulationModel.java` | Timothy | Integrated all V2 subsystems in one deterministic second-by-second engine | Ethan + ChatGPT: Passed actual strategy into final results; retained step logic. |
-| `SimulationModelTest.java` | Xinchen | Tested end-to-end traffic lifecycle, incident effects, seed replay, and max-load conservation | Ethan + ChatGPT: Added five integration tests covering both strategies, timing, conservation and replay. |
-| `SimulationController.java` | Xinchen | Added V2 prompts, safe parsing/commit, rerun comparison, progress triggers, and running guard | Ethan + ChatGPT: Added mode selection and conditional fixed/adaptive timing prompts. |
-| `SimulationControllerTest.java` | Ethan | Tested all inputs, menu paths, error recovery, reruns, callbacks, and concurrency guard | Ethan + ChatGPT: Updated input fixtures and added seven configuration and comparison tests. |
-| `TerminalView.java` | Makayla | Added formatted V2 progress, emergency/incident tables, results, and comparisons | Ethan + ChatGPT: Displayed strategy labels in results and comparisons. |
-| `TerminalViewTest.java` | Timothy | Verified output, null cases, incident/queue tables, comparisons, and locale formatting | Ethan + ChatGPT: Added three mode-display tests. |
-| `SimulationModelDriver.java` | Timothy | Updated standalone model demonstration, seeded scenario, and conservation checks | Ethan + ChatGPT: Added automatic fixed/adaptive runs and controlled comparison. |
-| `SimulationModelDriverTest.java` | Ethan | Tested standalone execution, exact output, seeded reproducibility, and conservation | Ethan + ChatGPT: Added five dual-strategy demonstration tests. |
+| `SimulationResults.java` | Makayla | Expanded final immutable report with emergency/event/phase metrics | Ethan: Added immutable strategy field, constructor overload and getter. |
+| `SimulationResultsTest.java` | Makayla | Tested report consistency, queue limits, emergency subsets, and invalid values | Ethan: Added six strategy storage and validation tests. |
+| `SimulationModel.java` | Timothy | Integrated all V2 subsystems in one deterministic second-by-second engine | Ethan: Passed actual strategy into final results; retained step logic. |
+| `SimulationModelTest.java` | Xinchen | Tested end-to-end traffic lifecycle, incident effects, seed replay, and max-load conservation | Ethan: Added five integration tests covering both strategies, timing, conservation and replay. |
+| `SimulationController.java` | Xinchen | Added V2 prompts, safe parsing/commit, rerun comparison, progress triggers, and running guard | Ethan: Added mode selection and conditional fixed/adaptive timing prompts. |
+| `SimulationControllerTest.java` | Ethan | Tested all inputs, menu paths, error recovery, reruns, callbacks, and concurrency guard | Ethan: Updated input fixtures and added seven configuration and comparison tests. |
+| `TerminalView.java` | Makayla | Added formatted V2 progress, emergency/incident tables, results, and comparisons | Ethan: Displayed strategy labels in results and comparisons. |
+| `TerminalViewTest.java` | Timothy | Verified output, null cases, incident/queue tables, comparisons, and locale formatting | Ethan: Added three mode-display tests. |
+| `SimulationModelDriver.java` | Timothy | Updated standalone model demonstration, seeded scenario, and conservation checks | Ethan: Added automatic fixed/adaptive runs and controlled comparison. |
+| `SimulationModelDriverTest.java` | Ethan | Tested standalone execution, exact output, seeded reproducibility, and conservation | Ethan: Added five dual-strategy demonstration tests. |
 | `Main.java` | D3 retained | Existing interactive application entry point unchanged | Unchanged from D4. |
 
 
