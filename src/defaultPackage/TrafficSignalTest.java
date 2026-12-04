@@ -1,16 +1,15 @@
-
 package defaultPackage;
 
 import static org.junit.Assert.*;
 import org.junit.Test;
 
 /**
- * JUnit 4 tests for adaptive traffic-signal state, congestion switching,
- * emergency priority, minimum/maximum phase times, and invalid input.
+ * JUnit 4 tests for fixed and adaptive traffic-signal state, congestion
+ * switching, emergency priority, phase timing, direction permissions, and
+ * invalid input.
  */
 public class TrafficSignalTest
 {
-
     /**
      * Creates an adaptive signal with chosen timing and queue threshold.
      *
@@ -24,10 +23,27 @@ public class TrafficSignalTest
      */
     private TrafficSignal signal(int minimum, int maximum, int threshold)
     {
-
         return new TrafficSignal(
-            SimulationOptions.builder().minGreenSeconds(minimum)
-                .maxGreenSeconds(maximum).queueSwitchThreshold(threshold)
+            SimulationOptions.builder().signalMode(SignalMode.ADAPTIVE)
+                .minGreenSeconds(minimum).maxGreenSeconds(maximum)
+                .queueSwitchThreshold(threshold).build());
+    }
+
+
+    /**
+     * Creates a fixed signal with independent NS and EW durations.
+     *
+     * @param nsSeconds
+     *            north/south green duration
+     * @param ewSeconds
+     *            east/west green duration
+     * @return new fixed signal controller
+     */
+    private TrafficSignal fixedSignal(int nsSeconds, int ewSeconds)
+    {
+        return new TrafficSignal(
+            SimulationOptions.builder().signalMode(SignalMode.FIXED)
+                .fixedNSGreenSeconds(nsSeconds).fixedEWGreenSeconds(ewSeconds)
                 .build());
     }
 
@@ -56,7 +72,6 @@ public class TrafficSignalTest
         boolean nsEmergency,
         boolean ewEmergency)
     {
-
         for (int second = 0; second <= through; second++)
         {
             signal.updateForSecond(second, ns, ew, nsEmergency, ewEmergency);
@@ -210,7 +225,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests idle-green yielding even if the opposing queue is below threshold.
+     * Tests idle-green yielding even if opposing demand is below threshold.
      */
     @Test
     public void testIdleCurrentPhaseYieldsToSingleOpposingVehicle()
@@ -257,7 +272,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests an opposing emergency request can override large queue imbalance.
+     * Tests an opposing emergency request can override queue imbalance.
      */
     @Test
     public void testOpposingEmergencySwitchesAtMinimum()
@@ -273,8 +288,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests an emergency on the active green prevents congestion-based
-     * switching.
+     * Tests an emergency on the active green prevents congestion switching.
      */
     @Test
     public void testCurrentEmergencyKeepsGreenAgainstOpposingCongestion()
@@ -342,6 +356,7 @@ public class TrafficSignalTest
         for (int second = 11; second < 20; second++)
         {
             signal.updateForSecond(second, 10, 0, false, false);
+
             assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
         }
 
@@ -354,7 +369,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests that emergency priority also works when east-west is active.
+     * Tests emergency priority when east-west is active.
      */
     @Test
     public void testNorthSouthEmergencyPriorityWhenEastWestActive()
@@ -378,15 +393,14 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests that a blocked approach contributing zero serviceable demand cannot
-     * induce a switch despite having a raw queue elsewhere in the model.
+     * Tests a blocked approach with zero serviceable demand cannot induce a
+     * switch.
      */
     @Test
     public void testNoPriorityFromBlockedApproach()
     {
         TrafficSignal signal = signal(10, 60, 3);
 
-        // A blocked EW approach contributes zero serviceable demand.
         runThrough(signal, 15, 3, 0, false, false);
 
         assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
@@ -394,7 +408,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests a boundary configuration where minimum and maximum green are equal.
+     * Tests a configuration where minimum and maximum green are equal.
      */
     @Test
     public void testEqualMinimumMaximumSwitchesAtExactInterval()
@@ -426,6 +440,7 @@ public class TrafficSignalTest
         TrafficSignal signal = signal(10, 60, 3);
 
         assertInvalid(() -> signal.updateForSecond(-1, 1, 1, false, false));
+
         assertInvalid(() -> signal.updateForSecond(1, 1, 1, false, false));
 
         assertEquals(-1, signal.getLastUpdatedSecond());
@@ -433,17 +448,19 @@ public class TrafficSignalTest
         signal.updateForSecond(0, 1, 1, false, false);
 
         assertInvalid(() -> signal.updateForSecond(0, 1, 1, false, false));
+
         assertInvalid(() -> signal.updateForSecond(2, 1, 1, false, false));
 
         assertEquals(0, signal.getLastUpdatedSecond());
 
         signal.updateForSecond(1, 1, 1, false, false);
+
         assertEquals(1, signal.getLastUpdatedSecond());
     }
 
 
     /**
-     * Tests that invalid serviceable queues do not advance signal time.
+     * Tests invalid serviceable queues do not advance signal time.
      */
     @Test
     public void testNegativeQueueCountsRejectedWithoutMutation()
@@ -451,6 +468,7 @@ public class TrafficSignalTest
         TrafficSignal signal = signal(10, 60, 3);
 
         assertInvalid(() -> signal.updateForSecond(0, -1, 1, false, false));
+
         assertInvalid(() -> signal.updateForSecond(0, 1, -1, false, false));
 
         assertEquals(-1, signal.getLastUpdatedSecond());
@@ -463,8 +481,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests that emergency requests without serviceable waiting cars are
-     * rejected.
+     * Tests emergency requests without serviceable cars are rejected.
      */
     @Test
     public void testEmergencyWithoutServiceableQueueRejected()
@@ -472,6 +489,7 @@ public class TrafficSignalTest
         TrafficSignal signal = signal(10, 60, 3);
 
         assertInvalid(() -> signal.updateForSecond(0, 0, 1, true, false));
+
         assertInvalid(() -> signal.updateForSecond(0, 1, 0, false, true));
 
         assertEquals(-1, signal.getLastUpdatedSecond());
@@ -495,8 +513,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Tests phase-change counters and timestamps across repeated maximum-green
-     * switches.
+     * Tests phase counters and timestamps across repeated maximum switches.
      */
     @Test
     public void testRepeatedMaximumSwitchesAndCounters()
@@ -518,7 +535,7 @@ public class TrafficSignalTest
 
 
     /**
-     * Stress-tests timing invariants and sequential updates for 7200 seconds.
+     * Stress-tests adaptive timing invariants for 7200 seconds.
      */
     @Test
     public void testLongRunRespectsMinAndMaxGreen()
@@ -542,6 +559,7 @@ public class TrafficSignalTest
                 assertTrue(
                     "Phase shorter than minimum at t=" + t,
                     interval >= 5);
+
                 assertTrue(
                     "Phase longer than maximum at t=" + t,
                     interval <= 37);
@@ -554,5 +572,207 @@ public class TrafficSignalTest
         assertTrue(changes > 0);
         assertEquals(changes, signal.getPhaseSwitchCount());
         assertTrue(7199 - lastStart < 37);
+    }
+
+    // ------------------------------------------------------------
+    // Fixed signal strategy tests
+    // ------------------------------------------------------------
+
+
+    /**
+     * Verifies fixed mode starts with NS green and zero switches.
+     */
+    @Test
+    public void testFixedInitialState()
+    {
+        TrafficSignal signal = fixedSignal(30, 45);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+        assertEquals(0, signal.getPhaseStartSecond());
+        assertEquals(0, signal.getPhaseSwitchCount());
+        assertEquals(-1, signal.getLastUpdatedSecond());
+
+        assertTrue(signal.allows(Direction.NORTH));
+        assertTrue(signal.allows(Direction.SOUTH));
+        assertFalse(signal.allows(Direction.EAST));
+        assertFalse(signal.allows(Direction.WEST));
+    }
+
+
+    /**
+     * Verifies unequal fixed durations and exact phase boundaries.
+     */
+    @Test
+    public void testFixedUnequalDurations()
+    {
+        TrafficSignal signal = fixedSignal(30, 45);
+
+        runThrough(signal, 29, 0, 0, false, false);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+
+        signal.updateForSecond(30, 0, 0, false, false);
+
+        assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+        assertEquals(30, signal.getPhaseStartSecond());
+        assertEquals(1, signal.getPhaseSwitchCount());
+
+        for (int t = 31; t < 75; t++)
+        {
+            signal.updateForSecond(t, 0, 0, false, false);
+
+            assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+        }
+
+        signal.updateForSecond(75, 0, 0, false, false);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+        assertEquals(75, signal.getPhaseStartSecond());
+        assertEquals(2, signal.getPhaseSwitchCount());
+    }
+
+
+    /**
+     * Verifies congestion and idle queues do not alter fixed timing.
+     */
+    @Test
+    public void testFixedIgnoresQueueDemand()
+    {
+        TrafficSignal signal = fixedSignal(30, 45);
+
+        runThrough(signal, 29, 0, 1000, false, false);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+
+        signal.updateForSecond(30, 1000, 0, false, false);
+
+        assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+
+        for (int t = 31; t < 75; t++)
+        {
+            signal.updateForSecond(t, 1000, 0, false, false);
+
+            assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+        }
+
+        signal.updateForSecond(75, 0, 1000, false, false);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+    }
+
+
+    /**
+     * Verifies emergency requests cannot shorten or extend fixed green.
+     */
+    @Test
+    public void testFixedIgnoresEmergencyRequests()
+    {
+        TrafficSignal signal = fixedSignal(30, 45);
+
+        runThrough(signal, 29, 1, 1, false, true);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+
+        signal.updateForSecond(30, 1, 1, true, false);
+
+        assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+
+        for (int t = 31; t < 75; t++)
+        {
+            signal.updateForSecond(t, 1, 1, true, false);
+
+            assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+        }
+
+        signal.updateForSecond(75, 1, 1, false, true);
+
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+    }
+
+
+    /**
+     * Verifies rejected fixed-mode updates do not mutate signal state.
+     */
+    @Test
+    public void testFixedInvalidInputWithoutMutation()
+    {
+        TrafficSignal signal = fixedSignal(5, 10);
+
+        runThrough(signal, 4, 0, 0, false, false);
+
+        assertInvalid(() -> signal.updateForSecond(4, 0, 0, false, false));
+
+        assertInvalid(() -> signal.updateForSecond(6, 0, 0, false, false));
+
+        assertInvalid(() -> signal.updateForSecond(5, -1, 0, false, false));
+
+        assertInvalid(() -> signal.updateForSecond(5, 0, -1, false, false));
+
+        assertInvalid(() -> signal.updateForSecond(5, 0, 1, true, false));
+
+        assertInvalid(() -> signal.updateForSecond(5, 1, 0, false, true));
+
+        assertInvalid(() -> signal.allows(null));
+
+        assertEquals(4, signal.getLastUpdatedSecond());
+        assertEquals(0, signal.getPhaseSwitchCount());
+        assertEquals(0, signal.getPhaseStartSecond());
+        assertEquals(SignalPhase.NS_GREEN, signal.getCurrentPhase());
+
+        signal.updateForSecond(5, 0, 0, false, false);
+
+        assertEquals(SignalPhase.EW_GREEN, signal.getCurrentPhase());
+        assertEquals(1, signal.getPhaseSwitchCount());
+    }
+
+
+    /**
+     * Checks fixed schedules against an independent modulo formula. Tests five
+     * duration combinations over 7200 seconds each.
+     */
+    @Test
+    public void testFixedLongRunMatchesMathematicalSchedule()
+    {
+        int[][] durations =
+            { { 5, 5 }, { 30, 45 }, { 5, 120 }, { 120, 5 }, { 120, 120 } };
+
+        for (int[] pair : durations)
+        {
+            int ns = pair[0];
+            int cycle = ns + pair[1];
+
+            TrafficSignal signal = fixedSignal(ns, pair[1]);
+
+            for (int t = 0; t < 7200; t++)
+            {
+                signal.updateForSecond(
+                    t,
+                    1 + t % 71,
+                    1 + t % 43,
+                    t % 3 == 0,
+                    t % 5 == 0);
+
+                boolean nsGreen = t % cycle < ns;
+
+                assertEquals(
+                    nsGreen ? SignalPhase.NS_GREEN : SignalPhase.EW_GREEN,
+                    signal.getCurrentPhase());
+
+                assertEquals(
+                    t / cycle * cycle + (nsGreen ? 0 : ns),
+                    signal.getPhaseStartSecond());
+
+                assertEquals(
+                    2 * (t / cycle) + (nsGreen ? 0 : 1),
+                    signal.getPhaseSwitchCount());
+
+                assertEquals(t, signal.getLastUpdatedSecond());
+
+                assertEquals(nsGreen, signal.allows(Direction.NORTH));
+                assertEquals(nsGreen, signal.allows(Direction.SOUTH));
+                assertEquals(!nsGreen, signal.allows(Direction.EAST));
+                assertEquals(!nsGreen, signal.allows(Direction.WEST));
+            }
+        }
     }
 }

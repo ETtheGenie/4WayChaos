@@ -1,18 +1,17 @@
-
 package defaultPackage;
 
 /**
- * Stateful adaptive signal controller for the four-way intersection. Exactly
- * one direction pair is green at a time. Decisions are based on serviceable
- * waiting queues and eligible emergency requests supplied by SimulationModel.
- * The controller never accesses lanes, incidents, or vehicles. A phase is
- * guaranteed to last at least the configured minimum and switches upon reaching
- * the maximum, even when the opposing queue is empty. Updates must be applied
- * exactly once per second, beginning at second zero.
+ * Stateful fixed or adaptive signal controller for the four-way intersection.
+ * Exactly one direction pair is green at a time. Fixed mode switches at the
+ * configured NS/EW durations. Adaptive mode uses serviceable queues and
+ * emergency requests while enforcing minimum and maximum green times. Updates
+ * must occur exactly once per second, beginning at second zero.
  */
 public final class TrafficSignal
 {
-
+    private final SignalMode signalMode;
+    private final int fixedNSGreenSeconds;
+    private final int fixedEWGreenSeconds;
     private final int minGreenSeconds;
     private final int maxGreenSeconds;
     private final int queueSwitchThreshold;
@@ -23,10 +22,10 @@ public final class TrafficSignal
     private int lastUpdatedSecond;
 
     /**
-     * Creates an adaptive controller that starts with north-south green.
+     * Creates a signal controller that starts with north-south green.
      *
      * @param options
-     *            validated V2 signal options
+     *            validated signal options
      * @throws IllegalArgumentException
      *             if options is null
      */
@@ -38,6 +37,9 @@ public final class TrafficSignal
                 "Simulation options cannot be null.");
         }
 
+        signalMode = options.getSignalMode();
+        fixedNSGreenSeconds = options.getFixedNSGreenSeconds();
+        fixedEWGreenSeconds = options.getFixedEWGreenSeconds();
         minGreenSeconds = options.getMinGreenSeconds();
         maxGreenSeconds = options.getMaxGreenSeconds();
         queueSwitchThreshold = options.getQueueSwitchThreshold();
@@ -53,14 +55,11 @@ public final class TrafficSignal
      * Selects the signal phase to be used during the specified second. The
      * arguments describe queues that can actually discharge: a lane blocked by
      * an accident must contribute zero serviceable vehicles and must not
-     * request emergency priority. Each queue is the combined count for one
-     * opposing direction pair (NORTH+SOUTH or EAST+WEST). Switching priority
-     * is: maximum green, minimum green, unopposed emergency request, then
-     * opposing queue demand. Competing emergency requests keep the present
-     * phase until maximum green. If there are no emergency requests, an idle
-     * current phase yields to positive opposing demand; otherwise the opposing
-     * queue must exceed the current queue by at least the configured threshold.
-     * At the maximum, switching is forced.
+     * request emergency priority. Adaptive switching priority is maximum green,
+     * minimum green, unopposed emergency requests, then opposing queue demand.
+     * Fixed mode ignores queue demand and emergency requests when making
+     * switching decisions. The active phase lasts exactly its configured fixed
+     * duration. Both modes validate all input arguments.
      *
      * @param currentSecond
      *            next consecutive zero-based simulation second
@@ -69,9 +68,9 @@ public final class TrafficSignal
      * @param ewServiceableQueue
      *            serviceable EAST+WEST waiting vehicles
      * @param nsEmergencyPriority
-     *            whether NS has a serviceable waiting emergency
+     *            whether NS has a serviceable emergency
      * @param ewEmergencyPriority
-     *            whether EW has a serviceable waiting emergency
+     *            whether EW has a serviceable emergency
      * @throws IllegalArgumentException
      *             for invalid times, queue counts, or priority without
      *             serviceable vehicles
@@ -83,7 +82,6 @@ public final class TrafficSignal
         boolean nsEmergencyPriority,
         boolean ewEmergencyPriority)
     {
-
         // Validate all inputs before changing state.
         if (currentSecond < 0
             || (long)currentSecond != (long)lastUpdatedSecond + 1L)
@@ -108,14 +106,21 @@ public final class TrafficSignal
         int elapsedInPhase = currentSecond - phaseStartSecond;
         boolean switchPhase = false;
 
-        if (elapsedInPhase >= maxGreenSeconds)
+        if (signalMode == SignalMode.FIXED)
+        {
+            int fixedDuration = currentPhase == SignalPhase.NS_GREEN
+                ? fixedNSGreenSeconds
+                : fixedEWGreenSeconds;
+
+            switchPhase = elapsedInPhase >= fixedDuration;
+        }
+        else if (elapsedInPhase >= maxGreenSeconds)
         {
             // Enforce maximum green, including during emergency requests.
             switchPhase = true;
         }
         else if (elapsedInPhase >= minGreenSeconds)
         {
-
             boolean currentIsNS = currentPhase == SignalPhase.NS_GREEN;
 
             boolean currentEmergency =
