@@ -7,12 +7,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Standalone V2 demonstration of SimulationModel without TerminalView or
- * SimulationController. Uses a fixed, reproducible configuration, steps the
- * model directly, verifies vehicle conservation at every step, and formats
- * immutable snapshots/results to a supplied PrintStream. This class is a
- * diagnostic client of the model, not the application's view or controller.
- * Main remains the entry point for the interactive application.
+ * Standalone final-build demonstration of SimulationModel without TerminalView
+ * or SimulationController. Uses reproducible configurations for both signal
+ * strategies, steps the model directly, verifies vehicle conservation at every
+ * step, and formats immutable snapshots/results to a supplied PrintStream. This
+ * class is a diagnostic client of the model, not the application's view or
+ * controller. Main remains the entry point for the interactive application.
  */
 public final class SimulationModelDriver
 {
@@ -30,7 +30,7 @@ public final class SimulationModelDriver
 
 
     /**
-     * Runs the standalone model demonstration using standard output.
+     * Runs both signal strategies using standard output, then compares results.
      * Command-line arguments do not alter the reproducible demonstration.
      *
      * @param args
@@ -38,15 +38,20 @@ public final class SimulationModelDriver
      */
     public static void main(String[] args)
     {
-        runDemonstration(System.out);
+        SimulationResults fixed =
+            runDemonstration(System.out, SignalMode.FIXED);
+        SimulationResults adaptive =
+            runDemonstration(System.out, SignalMode.ADAPTIVE);
+        printComparison(System.out, fixed, adaptive);
     }
 
 
     /**
-     * Runs the V2 simulation independently of the interactive MVC interface.
-     * Prints the initial state; snapshots at 30-second intervals, signal
-     * switches, and incident transitions; and final results. Verifies vehicle
-     * accounting at the initial state and after every simulated second.
+     * Runs the original adaptive demonstration independently of the interactive
+     * MVC interface. Prints the initial state; snapshots at 30-second
+     * intervals, signal switches, and incident transitions; and final results.
+     * Verifies vehicle accounting at the initial state and after every
+     * simulated second.
      *
      * @param output
      *            non-null destination for diagnostic text
@@ -58,12 +63,39 @@ public final class SimulationModelDriver
      */
     public static SimulationResults runDemonstration(PrintStream output)
     {
+        return runDemonstration(output, SignalMode.ADAPTIVE);
+    }
+
+
+    /**
+     * Runs one selected signal strategy using the common seeded scenario.
+     * Checks conservation at every step without the interactive MVC interface.
+     *
+     * @param output
+     *            diagnostic output destination
+     * @param mode
+     *            signal strategy for this run
+     * @return immutable final results
+     * @throws IllegalArgumentException
+     *             if output or mode is null
+     * @throws IllegalStateException
+     *             if vehicle accounting fails
+     */
+    public static
+        SimulationResults
+        runDemonstration(PrintStream output, SignalMode mode)
+    {
         if (output == null)
         {
             throw new IllegalArgumentException("Output stream cannot be null.");
         }
 
-        SimulationConfig config = createDemoConfig();
+        if (mode == null)
+        {
+            throw new IllegalArgumentException("Signal mode cannot be null.");
+        }
+
+        SimulationConfig config = createDemoConfig(mode);
         SimulationModel model = new SimulationModel(config);
 
         printConfiguration(output, config);
@@ -118,13 +150,15 @@ public final class SimulationModelDriver
 
 
     /**
-     * Creates a nontrivial V2 scenario that exercises adaptive timing,
+     * Creates a common scenario that exercises the selected signal timing,
      * emergency vehicle generation, and stochastic accidents and slowdowns. The
      * same seed produces identical results on repeated executions.
      *
-     * @return immutable V2 simulation configuration
+     * @param mode
+     *            selected signal strategy
+     * @return immutable simulation configuration
      */
-    private static SimulationConfig createDemoConfig()
+    private static SimulationConfig createDemoConfig(SignalMode mode)
     {
         Map<Direction, Integer> rates = new EnumMap<>(Direction.class);
         rates.put(Direction.NORTH, 600);
@@ -133,7 +167,8 @@ public final class SimulationModelDriver
         rates.put(Direction.WEST, 1800);
 
         SimulationOptions options =
-            SimulationOptions.builder().minGreenSeconds(10).maxGreenSeconds(40)
+            SimulationOptions.builder().signalMode(mode).fixedNSGreenSeconds(30)
+                .fixedEWGreenSeconds(45).minGreenSeconds(10).maxGreenSeconds(40)
                 .queueSwitchThreshold(3).emergencyVehiclePercent(30)
                 .eventCheckIntervalSeconds(10).accidentChancePercent(25)
                 .slowdownChancePercent(35).accidentDurationSeconds(15)
@@ -150,7 +185,8 @@ public final class SimulationModelDriver
 
 
     /**
-     * Prints all V2 configuration settings for a reproducible demonstration.
+     * Prints all active configuration settings for a reproducible
+     * demonstration.
      *
      * @param output
      *            diagnostic output destination
@@ -162,7 +198,8 @@ public final class SimulationModelDriver
         printConfiguration(PrintStream output, SimulationConfig config)
     {
         SimulationOptions options = config.getOptions();
-        output.println("=== 4WayChaos V2: Standalone Model Demonstration ===");
+        output
+            .println("=== 4WayChaos Final: Standalone Model Demonstration ===");
         output.println("No TerminalView or SimulationController required.");
         output.printf(
             Locale.US,
@@ -182,12 +219,24 @@ public final class SimulationModelDriver
             config.getLeftTurnPercent(),
             config.getUTurnPercent(),
             100 - config.getLeftTurnPercent() - config.getUTurnPercent());
-        output.printf(
-            Locale.US,
-            "Adaptive green: min %d s, max %d s, queue threshold %d%n",
-            options.getMinGreenSeconds(),
-            options.getMaxGreenSeconds(),
-            options.getQueueSwitchThreshold());
+        output.println("Signal mode: " + options.getSignalMode());
+        if (options.getSignalMode() == SignalMode.FIXED)
+        {
+            output.printf(
+                Locale.US,
+                "Fixed green: NS %d s, EW %d s%n",
+                options.getFixedNSGreenSeconds(),
+                options.getFixedEWGreenSeconds());
+        }
+        else
+        {
+            output.printf(
+                Locale.US,
+                "Adaptive green: min %d s, max %d s, queue threshold %d%n",
+                options.getMinGreenSeconds(),
+                options.getMaxGreenSeconds(),
+                options.getQueueSwitchThreshold());
+        }
         output.printf(
             Locale.US,
             "Emergency arrivals: %d%%%n",
@@ -325,7 +374,7 @@ public final class SimulationModelDriver
 
     /**
      * Displays the finished immutable model report, including emergency
-     * throughput, incident counts, adaptive switches, and queue statistics.
+     * throughput, incident counts, signal switches, and queue statistics.
      *
      * @param output
      *            diagnostic output destination
@@ -336,7 +385,8 @@ public final class SimulationModelDriver
         void
         printResults(PrintStream output, SimulationResults results)
     {
-        output.println("\n=== FINAL V2 MODEL RESULTS ===");
+        output.println("\n=== FINAL MODEL RESULTS ===");
+        output.println("Signal mode: " + results.getSignalMode());
         output.printf(
             Locale.US,
             "Duration: %d seconds%n",
@@ -385,6 +435,131 @@ public final class SimulationModelDriver
                 results.getAverageQueueLength(direction),
                 results.getMaximumQueueLength(direction));
         }
+    }
+
+
+    /**
+     * Prints a side-by-side comparison of the two completed model runs. All
+     * traffic and random inputs are identical; only the active signal strategy
+     * and its timing policy differ. Waiting means include completed vehicles
+     * only, so unfinished counts should also be considered.
+     *
+     * @param output
+     *            diagnostic output destination
+     * @param fixed
+     *            completed fixed-mode report
+     * @param adaptive
+     *            completed adaptive-mode report
+     */
+    private static void printComparison(
+        PrintStream output,
+        SimulationResults fixed,
+        SimulationResults adaptive)
+    {
+        output.println("\n=== FIXED VS ADAPTIVE COMPARISON ===");
+        output
+            .println("Same arrival rates, incident settings and random seed.");
+        printComparisonRow(
+            output,
+            "Metric",
+            fixed.getSignalMode(),
+            adaptive.getSignalMode());
+        printComparisonRow(
+            output,
+            "Duration (s)",
+            fixed.getDurationSeconds(),
+            adaptive.getDurationSeconds());
+        printComparisonRow(
+            output,
+            "Arrived",
+            fixed.getTotalArrived(),
+            adaptive.getTotalArrived());
+        printComparisonRow(
+            output,
+            "Completed",
+            fixed.getTotalCompleted(),
+            adaptive.getTotalCompleted());
+        printComparisonRow(
+            output,
+            "Waiting",
+            fixed.getWaitingCount(),
+            adaptive.getWaitingCount());
+        printComparisonRow(
+            output,
+            "Crossing",
+            fixed.getCrossingCount(),
+            adaptive.getCrossingCount());
+        printComparisonRow(
+            output,
+            "Mean wait",
+            formatWait(fixed.getAverageWaitingTimeSeconds()),
+            formatWait(adaptive.getAverageWaitingTimeSeconds()));
+        printComparisonRow(
+            output,
+            "Emergency arrivals",
+            fixed.getTotalEmergencyArrived(),
+            adaptive.getTotalEmergencyArrived());
+        printComparisonRow(
+            output,
+            "Emergency completions",
+            fixed.getTotalEmergencyCompleted(),
+            adaptive.getTotalEmergencyCompleted());
+        printComparisonRow(
+            output,
+            "Emergency unfinished",
+            fixed.getEmergencyUnfinishedCount(),
+            adaptive.getEmergencyUnfinishedCount());
+        printComparisonRow(
+            output,
+            "Mean emergency wait",
+            formatWait(fixed.getAverageEmergencyWaitingTimeSeconds()),
+            formatWait(adaptive.getAverageEmergencyWaitingTimeSeconds()));
+        printComparisonRow(
+            output,
+            "Accidents",
+            fixed.getTotalAccidents(),
+            adaptive.getTotalAccidents());
+        printComparisonRow(
+            output,
+            "Slowdowns",
+            fixed.getTotalSlowdowns(),
+            adaptive.getTotalSlowdowns());
+        printComparisonRow(
+            output,
+            "Signal switches",
+            fixed.getPhaseSwitchCount(),
+            adaptive.getPhaseSwitchCount());
+        for (Direction direction : Direction.values())
+        {
+            printComparisonRow(
+                output,
+                direction + " final queue",
+                fixed.getFinalQueueLength(direction),
+                adaptive.getFinalQueueLength(direction));
+        }
+        output.println("Waiting-time means include completed vehicles only.");
+    }
+
+
+    /**
+     * Prints one comparison row with consistently aligned columns.
+     *
+     * @param output
+     *            diagnostic output destination
+     * @param label
+     *            metric name
+     * @param fixed
+     *            fixed-mode value
+     * @param adaptive
+     *            adaptive-mode value
+     */
+    private static void printComparisonRow(
+        PrintStream output,
+        String label,
+        Object fixed,
+        Object adaptive)
+    {
+        output.printf(Locale.US, "%-25s %18s %18s%n", label, fixed, adaptive);
     }
 
 

@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 import org.junit.Test;
 
 /**
- * JUnit 4 tests for the standalone V2 model driver. Exercises its public
- * demonstration entry points and verifies diagnostic output against the
+ * JUnit 4 tests for the standalone final-build model driver. Exercises its
+ * public demonstration entry points and verifies diagnostic output against the
  * immutable SimulationResults returned by the model-only run.
  */
 public class SimulationModelDriverTest
@@ -32,9 +32,21 @@ public class SimulationModelDriverTest
          */
         RunCapture()
         {
+            this(SignalMode.ADAPTIVE);
+        }
+
+
+        /**
+         * Runs the specified strategy using the shared demonstration scenario.
+         *
+         * @param mode
+         *            signal strategy to exercise
+         */
+        RunCapture(SignalMode mode)
+        {
             bytes = new ByteArrayOutputStream();
             PrintStream output = new PrintStream(bytes, true);
-            result = SimulationModelDriver.runDemonstration(output);
+            result = SimulationModelDriver.runDemonstration(output, mode);
             output.flush();
         }
 
@@ -135,7 +147,10 @@ public class SimulationModelDriverTest
         }
         String output = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
         assertTrue(output.contains("Standalone model demonstration completed"));
-        assertTrue(output.contains("Conservation checks passed: 181"));
+        assertEquals(
+            2,
+            countOccurrences(output, "Conservation checks passed: 181"));
+        assertTrue(output.contains("=== FIXED VS ADAPTIVE COMPARISON ==="));
     }
 
 
@@ -148,7 +163,7 @@ public class SimulationModelDriverTest
         RunCapture run = new RunCapture();
         assertNotNull(run.result());
         assertEquals(180, run.result().getDurationSeconds());
-        assertTrue(run.text().contains("FINAL V2 MODEL RESULTS"));
+        assertTrue(run.text().contains("FINAL MODEL RESULTS"));
     }
 
 
@@ -241,7 +256,7 @@ public class SimulationModelDriverTest
     public void testCompleteV2ConfigurationPrinted()
     {
         String output = new RunCapture().text();
-        assertTrue(output.contains("4WayChaos V2"));
+        assertTrue(output.contains("4WayChaos Final"));
         assertTrue(output.contains("No TerminalView or SimulationController"));
         assertTrue(output.contains("Random turns: LEFT 20%, U_TURN 10%"));
         assertTrue(output.contains("Adaptive green: min 10 s, max 40 s"));
@@ -544,5 +559,178 @@ public class SimulationModelDriverTest
         assertEquals(first.getTotalArrived(), second.getTotalArrived());
         assertEquals(first.getTotalAccidents(), second.getTotalAccidents());
         assertEquals(first.getPhaseSwitchCount(), second.getPhaseSwitchCount());
+    }
+
+
+    /**
+     * Rejects a missing mode or output before running the model.
+     */
+    @Test
+    public void testModeOverloadRejectsNullArguments()
+    {
+        try
+        {
+            SimulationModelDriver.runDemonstration(System.out, null);
+            fail("Expected null mode rejection.");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            assertTrue(expected.getMessage().contains("mode"));
+        }
+        try
+        {
+            SimulationModelDriver.runDemonstration(null, SignalMode.FIXED);
+            fail("Expected null output rejection.");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            assertTrue(expected.getMessage().contains("Output"));
+        }
+    }
+
+
+    /**
+     * Confirms the original overload still defaults to adaptive behavior.
+     */
+    @Test
+    public void testDefaultOverloadMatchesExplicitAdaptive()
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        SimulationResults result = SimulationModelDriver
+            .runDemonstration(new PrintStream(bytes, true));
+        assertEquals(SignalMode.ADAPTIVE, result.getSignalMode());
+        assertEquals(
+            new RunCapture().text(),
+            new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+    }
+
+
+    /**
+     * Checks fixed-mode configuration, exact phase changes and conservation.
+     */
+    @Test
+    public void testFixedDemonstrationScheduleAndConservation()
+    {
+        RunCapture run = new RunCapture(SignalMode.FIXED);
+        SimulationResults result = run.result();
+        assertEquals(SignalMode.FIXED, result.getSignalMode());
+        assertTrue(run.text().contains("Signal mode: FIXED"));
+        assertTrue(run.text().contains("Fixed green: NS 30 s, EW 45 s"));
+        assertFalse(run.text().contains("Adaptive green:"));
+        assertEquals(225, result.getTotalArrived());
+        assertEquals(
+            225,
+            result.getTotalCompleted() + result.getWaitingCount()
+                + result.getCrossingCount());
+        assertEquals(4, result.getPhaseSwitchCount());
+        Matcher matcher =
+            Pattern.compile("SIGNAL SWITCH at t=(\\d+): (NS_GREEN|EW_GREEN)")
+                .matcher(run.text());
+        int[] expectedTimes = { 30, 75, 105, 150 };
+        int index = 0;
+        while (matcher.find())
+        {
+            assertTrue(index < expectedTimes.length);
+            assertEquals(
+                expectedTimes[index],
+                Integer.parseInt(matcher.group(1)));
+            assertEquals(
+                index % 2 == 0 ? "EW_GREEN" : "NS_GREEN",
+                matcher.group(2));
+            index++;
+        }
+        assertEquals(expectedTimes.length, index);
+        assertTrue(
+            run.text().contains("Conservation checks passed: 181 snapshots"));
+    }
+
+
+    /**
+     * Confirms both policies encounter the same externally generated events.
+     */
+    @Test
+    public void testComparisonUsesIdenticalRandomInputs()
+    {
+        RunCapture fixed = new RunCapture(SignalMode.FIXED);
+        RunCapture adaptive = new RunCapture(SignalMode.ADAPTIVE);
+        assertEquals(
+            fixed.result().getTotalArrived(),
+            adaptive.result().getTotalArrived());
+        assertEquals(
+            fixed.result().getTotalEmergencyArrived(),
+            adaptive.result().getTotalEmergencyArrived());
+        assertEquals(
+            fixed.result().getTotalAccidents(),
+            adaptive.result().getTotalAccidents());
+        assertEquals(
+            fixed.result().getTotalSlowdowns(),
+            adaptive.result().getTotalSlowdowns());
+        Pattern pattern = Pattern.compile("(?m)^INCIDENT (START|END) at t=.*$");
+        Matcher a = pattern.matcher(fixed.text());
+        Matcher b = pattern.matcher(adaptive.text());
+        while (a.find())
+        {
+            assertTrue(b.find());
+            assertEquals(a.group(), b.group());
+        }
+        assertFalse(b.find());
+        assertTrue(
+            fixed.result().getPhaseSwitchCount() != adaptive.result()
+                .getPhaseSwitchCount());
+    }
+
+
+    /**
+     * Checks fixed-mode reproducibility and the comparison's actual metrics.
+     */
+    @Test
+    public void testFixedReplayAndMainComparisonMetrics()
+    {
+        RunCapture fixed = new RunCapture(SignalMode.FIXED);
+        RunCapture adaptive = new RunCapture(SignalMode.ADAPTIVE);
+        assertEquals(fixed.text(), new RunCapture(SignalMode.FIXED).text());
+        PrintStream previous = System.out;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try
+        {
+            System.setOut(new PrintStream(bytes, true));
+            SimulationModelDriver.main(new String[0]);
+        }
+        finally
+        {
+            System.setOut(previous);
+        }
+        String output = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        int comparisonStart =
+            output.indexOf("=== FIXED VS ADAPTIVE COMPARISON ===");
+        assertTrue(comparisonStart >= 0);
+        String comparison = output.substring(comparisonStart);
+        assertTrue(
+            comparison.contains(
+                String.format(
+                    Locale.US,
+                    "%-25s %18s %18s",
+                    "Metric",
+                    "FIXED",
+                    "ADAPTIVE")));
+        assertTrue(
+            comparison.contains(
+                String.format(
+                    Locale.US,
+                    "%-25s %18s %18s",
+                    "Completed",
+                    fixed.result().getTotalCompleted(),
+                    adaptive.result().getTotalCompleted())));
+        assertTrue(
+            comparison.contains(
+                String.format(
+                    Locale.US,
+                    "%-25s %18s %18s",
+                    "Signal switches",
+                    fixed.result().getPhaseSwitchCount(),
+                    adaptive.result().getPhaseSwitchCount())));
+        assertTrue(
+            comparison.contains(
+                "Waiting-time means include completed vehicles only."));
     }
 }
